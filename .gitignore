@@ -1,6 +1,7 @@
 node_modules/
 dist/
 *.log
+.env
 
 backup_local_data.sql
 config.bat
