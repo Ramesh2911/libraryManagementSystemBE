@@ -3165,40 +3165,403 @@ paths:
         '200': { $ref: '#/components/responses/Envelope200' }
         '404': { $ref: '#/components/responses/Error404' }
 
-  # ===================== OWNER ANALYTICS (planned - owner_analytics_api.md) =====================
-  /api/v1/owner/analytics:
+  # ===================== OWNER ANALYTICS (implemented - SmartLibrary_Owner_Analytics_and_All_Reading_Rooms_API_Contract.md) =====================
+  /api/v1/owner/analytics/overview:
     get:
       tags: [Owner Analytics]
-      summary: "Consolidated analytics payload"
+      summary: "Owner Analytics screen — consolidated overview"
       description: |
-        One response containing: financial overview, metric cards, revenue trend,
-        seat analytics by floor, active students, daily visits, collection/overdue
-        summary (1-7 / 8-15 / 16+ buckets), and insights.
-      x-status: planned
+        One consolidated response for the Owner Analytics screen. All sections reflect
+        the same period/date filters. Values are computed from DB (payments, expenses,
+        seats, admissions, attendance). Requires OWNER role + analytics module.
+      x-status: implemented
       parameters:
         - name: period
           in: query
-          schema: { type: string, enum: [today, this_week, this_month, last_month, custom], default: this_month }
-        - name: from
+          schema: { type: string, enum: [today, this_week, this_month, last_month, this_year, custom], default: this_month }
+        - name: fromDate
           in: query
+          description: "YYYY-MM-DD (IST). Required when period=custom."
           schema: { type: string, format: date }
-        - name: to
+        - name: toDate
           in: query
+          description: "YYYY-MM-DD (IST). Required when period=custom."
           schema: { type: string, format: date }
-        - name: hubId
+        - name: branchIds
           in: query
+          description: "Comma-separated library/branch ids; omit for all owner branches"
           schema: { type: string }
-        - name: floorId
+        - name: timezone
           in: query
-          schema: { type: string }
+          schema: { type: string, default: "Asia/Kolkata" }
       responses:
-        '200': { $ref: '#/components/responses/Envelope200' }
+        '200':
+          description: "Analytics overview"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [meta, financialOverview, revenue, seats, students, dailyVisits, collections, overdue, insights]
+                        properties:
+                          meta:
+                            type: object
+                            properties:
+                              period: { type: string }
+                              fromDate: { type: string, format: date }
+                              toDate: { type: string, format: date }
+                              timezone: { type: string }
+                              currency: { type: string, example: INR }
+                              generatedAt: { type: string, format: date-time }
+                          financialOverview:
+                            type: object
+                            properties:
+                              totalRevenue: { type: number }
+                              totalExpenses: { type: number }
+                              netProfit: { type: number }
+                              previousPeriod:
+                                type: object
+                                properties:
+                                  totalRevenue: { type: number }
+                                  totalExpenses: { type: number }
+                                  netProfit: { type: number }
+                              changes:
+                                type: object
+                                properties:
+                                  revenuePercent: { type: number, nullable: true }
+                                  expensesPercent: { type: number, nullable: true }
+                                  netProfitPercent: { type: number, nullable: true }
+                          revenue:
+                            type: object
+                            properties:
+                              total: { type: number }
+                              comparisonPercent: { type: number, nullable: true }
+                              comparisonLabel: { type: string, example: vs_previous_period }
+                              series:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    label: { type: string }
+                                    value: { type: number }
+                          seats:
+                            type: object
+                            properties:
+                              totalSeats: { type: integer }
+                              occupiedSeats: { type: integer }
+                              vacantSeats: { type: integer }
+                              occupancyPercent: { type: number }
+                              floors:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    floorId: { type: string }
+                                    floorName: { type: string }
+                                    totalSeats: { type: integer }
+                                    occupiedSeats: { type: integer }
+                                    occupancyPercent: { type: number }
+                          students:
+                            type: object
+                            properties:
+                              totalStudents: { type: integer }
+                              activeStudents: { type: integer }
+                              newStudents: { type: integer }
+                              renewals: { type: integer }
+                              leavingStudents: { type: integer }
+                              previousPeriodTotal: { type: integer }
+                              changePercent: { type: number, nullable: true }
+                          dailyVisits:
+                            type: object
+                            properties:
+                              averagePerDay: { type: number }
+                              totalVisits: { type: integer }
+                              series:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    date: { type: string, format: date }
+                                    day: { type: string }
+                                    visits: { type: integer }
+                          collections:
+                            type: object
+                            properties:
+                              totalCollected: { type: number }
+                              collectionRatePercent: { type: number }
+                              breakdown:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    label: { type: string }
+                                    amount: { type: number }
+                          overdue:
+                            type: object
+                            properties:
+                              totalAmount: { type: number }
+                              studentsCount: { type: integer }
+                              byAge:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    bucket: { type: string, enum: [0_7_days, 8_15_days, 16_plus_days] }
+                                    label: { type: string }
+                                    amount: { type: number }
+                                    studentsCount: { type: integer }
+                          insights:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                id: { type: string }
+                                type: { type: string }
+                                title: { type: string }
+                                description: { type: string }
+                                value: { type: number }
+                                unit: { type: string }
+                                direction: { type: string, enum: [up, down, neutral] }
+        '400': { $ref: '#/components/responses/Error400' }
+        '401': { $ref: '#/components/responses/Error401' }
+        '403': { $ref: '#/components/responses/Error403' }
+  /api/v1/owner/reading-rooms/overview:
+    get:
+      tags: [Owner Analytics]
+      summary: "All Reading Rooms screen — consolidated overview"
+      description: |
+        Aggregates all owner branches: summary cards, combined income, monthly revenue,
+        branch comparison, seat analytics, student analytics and expense breakdown.
+        Totals reconcile with branch rows. Distinct student counts (not seat-derived).
+      x-status: implemented
+      parameters:
+        - name: period
+          in: query
+          schema: { type: string, enum: [today, this_week, this_month, last_month, this_year, custom], default: this_month }
+        - name: fromDate
+          in: query
+          schema: { type: string, format: date }
+        - name: toDate
+          in: query
+          schema: { type: string, format: date }
+        - name: branchIds
+          in: query
+          schema: { type: string }
+        - name: timezone
+          in: query
+          schema: { type: string, default: "Asia/Kolkata" }
+      responses:
+        '200':
+          description: "Reading rooms overview"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [meta, summary, financialSummary, monthlyRevenue, branches, seatAnalytics, studentAnalytics, expenseBreakdown]
+                        properties:
+                          meta:
+                            type: object
+                            properties:
+                              period: { type: string }
+                              fromDate: { type: string, format: date }
+                              toDate: { type: string, format: date }
+                              timezone: { type: string }
+                              currency: { type: string }
+                              generatedAt: { type: string, format: date-time }
+                          summary:
+                            type: object
+                            properties:
+                              totalBranches: { type: integer }
+                              totalStudents: { type: integer }
+                              totalSeats: { type: integer }
+                              occupiedSeats: { type: integer }
+                              pendingSeats: { type: integer }
+                              vacantSeats: { type: integer }
+                              occupancyPercent: { type: number }
+                          financialSummary:
+                            type: object
+                            properties:
+                              totalIncome: { type: number }
+                              totalExpenses: { type: number }
+                              netIncome: { type: number }
+                          monthlyRevenue:
+                            type: object
+                            properties:
+                              total: { type: number }
+                              comparisonPercent: { type: number, nullable: true }
+                              series:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    date: { type: string }
+                                    label: { type: string }
+                                    amount: { type: number }
+                          branches:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                branchId: { type: string }
+                                branchName: { type: string }
+                                totalSeats: { type: integer }
+                                occupiedSeats: { type: integer }
+                                pendingSeats: { type: integer }
+                                vacantSeats: { type: integer }
+                                occupancyPercent: { type: number }
+                                income: { type: number }
+                                expenses: { type: number }
+                                netIncome: { type: number }
+                                activeStudents: { type: integer }
+                                newThisMonth: { type: integer }
+                                renewals: { type: integer }
+                                leavingStudents: { type: integer }
+                          seatAnalytics:
+                            type: object
+                            properties:
+                              totalSeats: { type: integer }
+                              occupiedSeats: { type: integer }
+                              pendingSeats: { type: integer }
+                              vacantSeats: { type: integer }
+                              occupancyPercent: { type: number }
+                              branches: { type: array, items: { type: object } }
+                          studentAnalytics:
+                            type: object
+                            properties:
+                              totalStudents: { type: integer }
+                              newThisMonth: { type: integer }
+                              renewals: { type: integer }
+                              leavingStudents: { type: integer }
+                              activeStudents: { type: integer }
+                              branches: { type: array, items: { type: object } }
+                          expenseBreakdown:
+                            type: object
+                            properties:
+                              totalExpenses: { type: number }
+                              items:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    categoryId: { type: string }
+                                    categoryName: { type: string }
+                                    amount: { type: number }
+                                    percent: { type: number }
+        '400': { $ref: '#/components/responses/Error400' }
+        '401': { $ref: '#/components/responses/Error401' }
+        '403': { $ref: '#/components/responses/Error403' }
+  /api/v1/owner/reading-rooms:
+    get:
+      tags: [Owner Analytics]
+      summary: "Owner branch (library) list with counts"
+      x-status: implemented
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20, maximum: 100 }
+      responses:
+        '200':
+          description: "Branch list"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          items:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                branchId: { type: string }
+                                branchName: { type: string }
+                                status: { type: string }
+                                address: { type: string }
+                                totalFloors: { type: integer }
+                                totalRooms: { type: integer }
+                                totalSeats: { type: integer }
+                          pagination:
+                            type: object
+                            properties:
+                              page: { type: integer }
+                              limit: { type: integer }
+                              total: { type: integer }
+                              totalPages: { type: integer }
+        '401': { $ref: '#/components/responses/Error401' }
+        '403': { $ref: '#/components/responses/Error403' }
+  /api/v1/owner/reading-rooms/balance-sheet/export:
+    get:
+      tags: [Owner Analytics]
+      summary: "Balance Summary → direct XLSX download"
+      description: |
+        Streams a complete balance-sheet workbook (Executive Summary, Branch Summary,
+        Room & Seat Details, Student Summary, Fee Collections, Outstanding Dues,
+        Deposits, Operating Expenses, Profit & Loss). Same filters/calc as the
+        reading-rooms overview. Empty source → sheet with headers + "No data available".
+      x-status: implemented
+      parameters:
+        - name: format
+          in: query
+          required: true
+          schema: { type: string, enum: [xlsx] }
+        - name: period
+          in: query
+          schema: { type: string, enum: [today, this_week, this_month, last_month, this_year, custom], default: this_month }
+        - name: fromDate
+          in: query
+          schema: { type: string, format: date }
+        - name: toDate
+          in: query
+          schema: { type: string, format: date }
+        - name: branchIds
+          in: query
+          schema: { type: string }
+        - name: timezone
+          in: query
+          schema: { type: string, default: "Asia/Kolkata" }
+      responses:
+        '200':
+          description: "XLSX binary"
+          headers:
+            Content-Disposition:
+              schema: { type: string, example: 'attachment; filename="SmartLibrary_Balance_Sheet_2026-10.xlsx"' }
+            Cache-Control:
+              schema: { type: string, example: no-store }
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400':
+          description: "Validation / unsupported format (JSON error)"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '401': { $ref: '#/components/responses/Error401' }
         '403': { $ref: '#/components/responses/Error403' }
   /api/v1/owner/analytics/export:
     get:
       tags: [Owner Analytics]
-      summary: "Export analytics (xlsx / json / pdf)"
-      x-status: planned
+      summary: "Export analytics (xlsx / json; pdf → 400 UNSUPPORTED_FORMAT)"
+      description: |
+        `format=json` returns the full analytics dataset. `format=xlsx` streams a
+        multi-sheet workbook. `format=pdf` currently returns 400 UNSUPPORTED_FORMAT
+        (remove/disable the PDF option in UI until implemented).
+      x-status: implemented
       parameters:
         - name: format
           in: query
@@ -3206,23 +3569,53 @@ paths:
           schema: { type: string, enum: [xlsx, json, pdf] }
         - name: period
           in: query
+          schema: { type: string, enum: [today, this_week, this_month, last_month, this_year, custom], default: this_month }
+        - name: fromDate
+          in: query
+          schema: { type: string, format: date }
+        - name: toDate
+          in: query
+          schema: { type: string, format: date }
+        - name: branchIds
+          in: query
           schema: { type: string }
-        - name: from
+        - name: timezone
           in: query
-          schema: { type: string, format: date }
-        - name: to
-          in: query
-          schema: { type: string, format: date }
+          schema: { type: string, default: "Asia/Kolkata" }
       responses:
         '200':
-          description: "File stream (xlsx/pdf) or JSON"
+          description: "File stream (xlsx) or JSON analytics export"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          reportName: { type: string, example: Owner Analytics }
+                          generatedAt: { type: string, format: date-time }
+                          filters:
+                            type: object
+                            properties:
+                              period: { type: string }
+                              fromDate: { type: string, format: date }
+                              toDate: { type: string, format: date }
+                              timezone: { type: string }
+                          analytics:
+                            type: object
+                            description: "Same shape as /owner/analytics/overview data"
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400':
+          description: "Validation failed / unsupported format"
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Envelope' }
-            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
-              schema: { type: string, format: binary }
-            application/pdf:
-              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Error401' }
+        '403': { $ref: '#/components/responses/Error403' }
 
   # ===================== OWNER COORDINATOR PROVISIONING (planned envelope variant) =====================
   /api/v1/owner/coordinators:
