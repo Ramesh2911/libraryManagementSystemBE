@@ -478,7 +478,23 @@ paths:
               properties:
                 phone: { type: string, example: '9876543210' }
       responses:
-        '200': { $ref: '#/components/responses/Envelope200' }
+        '200':
+          description: "OTP sent"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          verificationId: { type: string }
+                          phone: { type: string }
+                          expiresIn: { type: integer, example: 300 }
+                          resendAfter: { type: integer, example: 30 }
+                          devOtp: { type: string, nullable: true, description: "non-production only" }
         '400': { $ref: '#/components/responses/Error400' }
         '429': { $ref: '#/components/responses/Error429' }
   /api/v1/auth/resend-otp:
@@ -497,8 +513,97 @@ paths:
               properties:
                 phone: { type: string }
       responses:
-        '200': { $ref: '#/components/responses/Envelope200' }
+        '200':
+          description: "OTP resent"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          phone: { type: string }
+                          expiresIn: { type: integer, example: 300 }
+                          resendAfter: { type: integer, example: 30 }
+                          devOtp: { type: string, nullable: true }
         '429': { $ref: '#/components/responses/Error429' }
+  /api/v1/auth/verify-otp:
+    post:
+      tags: [Auth]
+      summary: "Verify registration OTP (public, student self-registration)"
+      description: "Consumes the OTP and returns a short-lived verificationToken that can be passed to POST /students/register instead of otp."
+      x-status: implemented
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, otp]
+              properties:
+                phone: { type: string }
+                otp: { type: string, example: '123456' }
+      responses:
+        '200':
+          description: "Verified"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          verificationId: { type: string }
+                          phone: { type: string }
+                          verified: { type: boolean, example: true }
+                          verificationToken: { type: string }
+        '410':
+          description: "OTP expired"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '422':
+          description: "Invalid OTP"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /api/v1/auth/password/setup:
+    post:
+      tags: [Auth]
+      summary: "Set password via single-use setup link token (public)"
+      description: "Token is issued by owner/coordinator password-setup-link flow. Single-use, 30min TTL; only its SHA-256 hash is stored."
+      x-status: implemented
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token: { type: string }
+                password: { type: string, minLength: 8 }
+                confirmPassword: { type: string, description: "Optional; frontend-only check, must match password" }
+      responses:
+        '200':
+          description: "Password set"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '400': { $ref: '#/components/responses/Error400' }
+        '410':
+          description: "Token invalid/expired/already used"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
   /api/v1/auth/google:
     post:
       tags: [Auth]
@@ -1244,28 +1349,84 @@ paths:
   /api/v1/students/register:
     post:
       tags: [Students]
-      summary: "Register student (owner/coordinator; phone OTP verified at creation)"
+      summary: "Register student — dual mode: public self-registration OR owner/coordinator create"
+      description: |
+        **Anonymous (public):** student self-registration. Requires `gender`, `address`,
+        `whatsappNumber` (or defaults to mobile), `password`, and OTP proof
+        (`otp` OR `verificationToken` from `/auth/verify-otp`). `tenantId` selects the
+        library when more than one exists; omitted only when a single tenant is available.
+        Returns `data.student` + `data.tokens` (session) with HTTP 201.
+        `confirmPassword` is frontend-only — never sent.
+        **Authenticated (OWNER/COORDINATOR Bearer):** legacy create path (snake_case
+        optional fields, returns `{message, student}`).
       x-status: implemented
+      security: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [name, mobile, otp, password]
+              required: [name, mobile, password]
               properties:
-                name: { type: string }
+                name: { type: string, minLength: 2 }
                 mobile: { type: string, description: "10-digit phone" }
-                otp: { type: string, description: "OTP sent to this phone via POST /auth/send-otp" }
-                password: { type: string, format: password }
-                parent_mobile: { type: string }
+                whatsappNumber: { type: string }
+                whatsappSameAsMobile: { type: boolean }
+                email: { type: string, format: email }
+                gender: { type: string, enum: [MALE, FEMALE, OTHER] }
                 address: { type: string }
-                college: { type: string }
-                emergency_contact: { type: string }
+                password: { type: string, format: password, minLength: 8 }
+                otp: { type: string, description: "From POST /auth/send-otp (alternative to verificationToken)" }
+                verificationId: { type: string }
+                verificationToken: { type: string, description: "From POST /auth/verify-otp" }
+                tenantId: { type: string, description: "Library/tenant selection; required when multiple tenants exist" }
       responses:
-        '201': { $ref: '#/components/responses/Envelope200' }
+        '201':
+          description: "Registered (public mode returns tokens)"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          student:
+                            type: object
+                            properties:
+                              id: { type: string }
+                              name: { type: string }
+                              mobile: { type: string }
+                              whatsappNumber: { type: string }
+                              email: { type: string, nullable: true }
+                              gender: { type: string }
+                              address: { type: string }
+                              status: { type: string, example: ACTIVE }
+                          tokens:
+                            type: object
+                            properties:
+                              accessToken: { type: string }
+                              refreshToken: { type: string }
         '400': { $ref: '#/components/responses/Error400' }
         '401': { $ref: '#/components/responses/Error401' }
+        '409':
+          description: "Mobile already registered"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '410':
+          description: "OTP expired"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '422':
+          description: "Invalid OTP"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
   /api/v1/students:
     get:
       tags: [Students]
@@ -2268,32 +2429,114 @@ paths:
         '403': { $ref: '#/components/responses/Error403' }
     post:
       tags: [Owner Students]
-      summary: "Create student (OTP verified + uploads)"
-      x-status: planned
+      summary: "Create student (verified mobile required + optional ID proof)"
+      description: |
+        Owner/Coordinator creates a student. Mobile must be verified first via
+        `POST /owner/students/mobile-verifications` + `.../verify`. Returns
+        `PENDING_PASSWORD_SETUP` status; a password setup link is issued
+        (resend via `POST /owner/students/{studentId}/password-setup-link`).
+      x-status: implemented
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [name, phone]
+              required: [name, phone, gender, address]
               properties:
-                name: { type: string }
+                name: { type: string, minLength: 2 }
                 phone: { type: string, example: '9876543210' }
+                whatsappNumber: { type: string, description: "Defaults to phone when omitted" }
+                whatsappSameAsMobile: { type: boolean }
                 email: { type: string, format: email }
+                gender: { type: string, enum: [MALE, FEMALE, OTHER] }
                 address: { type: string }
-                nid: { type: string }
-                photoUrl: { type: string }
-                admission:
-                  type: object
-                  properties:
-                    seatId: { type: string }
-                    feePlanId: { type: string }
-                    startDate: { type: string, format: date }
-                    depositAmount: { type: number }
+                studentIdProofUrl: { type: string, format: uri, description: "From POST /owner/students/uploads" }
+                mobileVerificationId: { type: string, description: "From verify step (or use verificationToken)" }
+                verificationToken: { type: string, description: "From verify step" }
       responses:
-        '201': { $ref: '#/components/responses/Envelope200' }
-        '409': { $ref: '#/components/responses/Error409' }
+        '201':
+          description: "Student created + password setup requested"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          student:
+                            type: object
+                            properties:
+                              id: { type: string }
+                              name: { type: string }
+                              phone: { type: string }
+                              whatsappNumber: { type: string }
+                              email: { type: string, nullable: true }
+                              gender: { type: string, nullable: true }
+                              address: { type: string, nullable: true }
+                              studentIdProofUrl: { type: string, nullable: true }
+                              status: { type: string, example: PENDING_PASSWORD_SETUP }
+                          passwordSetup:
+                            type: object
+                            properties:
+                              deliveryStatus: { type: string, example: PENDING }
+                              deliveryChannel: { type: string, example: NONE }
+        '400': { $ref: '#/components/responses/Error400' }
+        '401': { $ref: '#/components/responses/Error401' }
+        '403': { $ref: '#/components/responses/Error403' }
+        '409':
+          description: "Mobile already registered"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '410':
+          description: "Verification expired"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '422':
+          description: "Mobile not verified / verification mismatch"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /api/v1/owner/students/{studentId}/password-setup-link:
+    post:
+      tags: [Owner Students]
+      summary: "Send / resend password setup link"
+      x-status: implemented
+      parameters:
+        - name: studentId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                preferredChannel: { type: string, enum: [AUTO, WHATSAPP, SMS, EMAIL], default: AUTO }
+      responses:
+        '200':
+          description: "Link delivery requested"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          studentId: { type: string }
+                          deliveryStatus: { type: string, example: REQUESTED }
+                          deliveryChannel: { type: string, example: WHATSAPP }
+        '404': { $ref: '#/components/responses/Error404' }
   /api/v1/owner/students/export:
     get:
       tags: [Owner Students]
@@ -2448,7 +2691,7 @@ paths:
     post:
       tags: [Owner Students]
       summary: "Send OTP to student mobile"
-      x-status: planned
+      x-status: implemented
       requestBody:
         required: true
         content:
@@ -2459,13 +2702,28 @@ paths:
               properties:
                 phone: { type: string, example: '9876543210' }
       responses:
-        '200': { $ref: '#/components/responses/Envelope200' }
+        '200':
+          description: "OTP sent"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          verificationId: { type: string, example: verification_1a2b3c4d5e6f7a8b }
+                          phone: { type: string }
+                          expiresIn: { type: integer, example: 300 }
+                          resendAfter: { type: integer, example: 30 }
         '429': { $ref: '#/components/responses/Error429' }
   /api/v1/owner/students/mobile-verifications/verify:
     post:
       tags: [Owner Students]
-      summary: "Verify student OTP (dev: 123456)"
-      x-status: planned
+      summary: "Verify student OTP (canonical: phone + otp)"
+      x-status: implemented
       requestBody:
         required: true
         content:
@@ -2477,14 +2735,34 @@ paths:
                 phone: { type: string }
                 otp: { type: string, example: '123456' }
       responses:
-        '200': { $ref: '#/components/responses/Envelope200' }
-        '400': { $ref: '#/components/responses/Error400' }
+        '200':
+          description: "Verified"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          verificationId: { type: string }
+                          phone: { type: string }
+                          verified: { type: boolean, example: true }
+                          verificationToken: { type: string, description: "Short-lived; pass to student create" }
+        '410': { $ref: '#/components/responses/Error404' }
+        '422':
+          description: "Invalid OTP"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
   /api/v1/owner/students/mobile-verifications/{verificationId}/verify:
     post:
       tags: [Owner Students]
-      summary: "Verify student OTP by verification id (doc-style path)"
-      description: "Matches owner_student_management_api.md `POST /owner/students/mobile-verifications/{verificationId}/verify`."
-      x-status: planned
+      summary: "Verify student OTP by verification id (path variant)"
+      description: "Alternate canonical-compatible variant; returns same response as phone+otp verify."
+      x-status: implemented
       parameters:
         - name: verificationId
           in: path
@@ -2501,8 +2779,12 @@ paths:
                 otp: { type: string, example: '123456' }
       responses:
         '200': { $ref: '#/components/responses/Envelope200' }
-        '400': { $ref: '#/components/responses/Error400' }
         '404': { $ref: '#/components/responses/Error404' }
+        '422':
+          description: "Invalid OTP"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
   /api/v1/owner/students/form-config:
     get:
       tags: [Owner Students]
@@ -2529,9 +2811,9 @@ paths:
   /api/v1/owner/students/uploads:
     post:
       tags: [Owner Students]
-      summary: "Upload photo / NID document (multipart)"
-      description: "Stored under `uploads/<tenantId>/` on local disk."
-      x-status: planned
+      summary: "Upload optional Student ID proof (multipart)"
+      description: "Stored under `uploads/` on local disk; returns publicly servable fileUrl."
+      x-status: implemented
       requestBody:
         required: true
         content:
@@ -2545,10 +2827,25 @@ paths:
                   format: binary
                 kind:
                   type: string
-                  enum: [photo, nid, other]
+                  default: student_id_proof
       responses:
-        '201': { $ref: '#/components/responses/Envelope200' }
+        '200':
+          description: "Uploaded"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          fileUrl: { type: string, format: uri }
+                          fileId: { type: string }
+                          kind: { type: string, example: student_id_proof }
         '400': { $ref: '#/components/responses/Error400' }
+        '401': { $ref: '#/components/responses/Error401' }
 
   # ===================== OWNER ADMISSIONS FLOW (planned) =====================
   /api/v1/owner/admissions/configuration:

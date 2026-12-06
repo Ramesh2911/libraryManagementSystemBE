@@ -256,12 +256,17 @@ model Student {
   photo_url         String?
   aadhaar_ref       String? // Encrypted reference
   mobile            String
+  whatsapp_number   String?
+  gender            String? // MALE/FEMALE/OTHER
+  email             String?
+  student_id_proof_url String?
   parent_mobile     String?
   address           String?
   college           String?
   emergency_contact String?
   status            String   @default("active") // active/cancelled
   password          String
+  password_setup_required Boolean @default(false) // owner-created students set password via link
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
