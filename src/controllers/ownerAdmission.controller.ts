@@ -513,6 +513,10 @@ export const createOwnerAdmission = async (req: Request, res: Response) => {
     if (seat.status !== 'ACTIVE') {
       return fail(res, 'Seat is no longer available', 409, 'SEAT_NO_LONGER_AVAILABLE');
     }
+    const heldBy = await redis.get(`seat_reservation:${data.seatId}`);
+    if (heldBy) {
+      return fail(res, 'Seat is no longer available', 409, 'SEAT_NO_LONGER_AVAILABLE');
+    }
 
     const slotId = await findSlotId(prismaTenant, tenantId, data.timeSlot);
     const startDate = startOfDayIST(data.startDate);
