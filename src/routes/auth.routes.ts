@@ -13,6 +13,8 @@ import {
   revokeSession,
   sendLoginOtp,
   resendLoginOtp,
+  verifyPublicOtp,
+  passwordSetup,
   getMe
 } from '../controllers/auth.controller';
 import { authenticateToken } from '../middleware/auth.middleware';
@@ -30,6 +32,10 @@ router.post('/logout', logout);
 // Phone OTP (account creation + password reset only; NOT for login)
 router.post('/send-otp', sendLoginOtp);
 router.post('/resend-otp', resendLoginOtp);
+router.post('/verify-otp', verifyPublicOtp); // student self-registration verification
+
+// Password setup via single-use link token (owner/coordinator-issued)
+router.post('/password/setup', passwordSetup);
 
 // Forgot / Reset Password (phone OTP verifies identity, then user provides new password)
 router.post('/reset-password', resetPassword);

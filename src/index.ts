@@ -45,10 +45,14 @@ import adminRoutes from './routes/admin.routes';
 import ownerSetupRoutes from './routes/ownerSetup.routes';
 import dashboardRoutes from './routes/dashboard.routes';
 import ownerAnalyticsRoutes from './routes/ownerAnalytics.routes';
+import ownerStudentRoutes from './routes/ownerStudent.routes';
 import offerRoutes from './routes/offer.routes';
 import notificationRoutes from './routes/notification.routes';
 import { swaggerUi, openapiSpec, swaggerUiOptions } from './swagger';
 import './jobs/cron'; // Start cron jobs
+
+// Uploaded files (student ID proof etc.)
+app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
 
 // v1 canonical mounts + legacy /api/* (backward compatible)
 const mounts: Array<[string, import('express').Router]> = [
@@ -72,6 +76,7 @@ const mounts: Array<[string, import('express').Router]> = [
   ['/admin', adminRoutes],
   ['/owner/setup', ownerSetupRoutes],
   ['/owner/dashboard', dashboardRoutes],
+  ['/owner/students', ownerStudentRoutes], // must mount before generic /owner
   ['/owner', ownerAnalyticsRoutes], // /owner/analytics/* + /owner/reading-rooms*
   ['/offers', offerRoutes],
   ['/notifications', notificationRoutes],

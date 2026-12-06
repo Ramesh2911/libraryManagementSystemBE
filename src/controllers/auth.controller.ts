@@ -7,9 +7,17 @@ import { prisma, getTenantPrisma } from '../config/prisma';
 import { redis } from '../config/redis';
 import { sendOtp, verifyOtp } from '../services/otp.service';
 import { ok, fail } from '../utils/response';
+import {
+  createVerification,
+  getVerificationTokenByPhone,
+  markVerified,
+  consumePasswordSetupToken,
+} from '../services/studentVerification.service';
+import { setStudentPassword } from './ownerStudent.controller';
+import { verifyPublicOtpSchema, passwordSetupSchema } from '../validations/studentRegistration.validation';
 
 // Helper to generate tokens
-const generateTokens = (payload: object, isSuperAdmin: boolean) => {
+export const generateTokens = (payload: object, isSuperAdmin: boolean) => {
   const secret = isSuperAdmin ? process.env.SUPERADMIN_JWT_SECRET || 'supersecret' : process.env.JWT_SECRET || 'tenantsecret';
   const accessToken = jwt.sign(payload, secret, { expiresIn: '1h' });
   
@@ -20,7 +28,7 @@ const generateTokens = (payload: object, isSuperAdmin: boolean) => {
 };
 
 // Helper to store session in Redis
-const storeSession = async (userId: string, refreshToken: string, device: string, ip: string) => {
+export const storeSession = async (userId: string, refreshToken: string, device: string, ip: string) => {
   const sessionId = `session:${userId}:${Date.now()}`;
   const sessionData = { refreshToken, device, ip, createdAt: new Date().toISOString() };
   // Store for 7 days
@@ -388,7 +396,17 @@ export const sendLoginOtp = async (req: Request, res: Response) => {
         result.code === 'RESEND_COOLDOWN' || result.code === 'RATE_LIMITED' ? 429 : 400;
       return fail(res, result.message, status, result.code);
     }
-    return ok(res, { devOtp: (result as any).devOtp ?? null }, result.message);
+    return ok(
+      res,
+      {
+        verificationId: `student_verification_${String(phone).slice(-4)}`,
+        phone: String(phone),
+        expiresIn: 300,
+        resendAfter: 30,
+        devOtp: (result as any).devOtp ?? null,
+      },
+      result.message
+    );
   } catch (err) {
     console.error(err);
     return fail(res, 'Failed to send OTP', 500);
@@ -406,10 +424,78 @@ export const resendLoginOtp = async (req: Request, res: Response) => {
         result.code === 'RESEND_COOLDOWN' || result.code === 'RATE_LIMITED' ? 429 : 400;
       return fail(res, result.message, status, result.code);
     }
-    return ok(res, { devOtp: (result as any).devOtp ?? null }, result.message);
+    return ok(
+      res,
+      {
+        phone: String(phone),
+        expiresIn: 300,
+        resendAfter: 30,
+        devOtp: (result as any).devOtp ?? null,
+      },
+      result.message
+    );
   } catch (err) {
     console.error(err);
     return fail(res, 'Failed to resend OTP', 500);
+  }
+};
+
+// POST /auth/verify-otp — public (student self-registration flow)
+export const verifyPublicOtp = async (req: Request, res: Response) => {
+  try {
+    const parsed = verifyPublicOtpSchema.safeParse(req.body);
+    if (!parsed.success) return fail(res, parsed.error.issues[0].message, 400, 'VALIDATION_FAILED');
+    const { phone, otp } = parsed.data;
+
+    const check = await verifyOtp(phone, otp);
+    if (!check.ok) {
+      const status = check.code === 'OTP_EXPIRED' ? 410 : 422;
+      return fail(res, check.message, status, check.code);
+    }
+
+    // Create + mark a verification record so registration can accept verificationToken
+    let token = await getVerificationTokenByPhone(phone);
+    let record;
+    if (token) {
+      record = await markVerified(token);
+    } else {
+      const created = await createVerification(phone, 'student_self_register');
+      token = created.verificationToken;
+      record = await markVerified(token);
+    }
+    if (!record) return fail(res, 'Verification not found or expired', 404, 'VERIFICATION_NOT_FOUND');
+
+    return ok(
+      res,
+      {
+        verificationId: record.verificationId,
+        phone: record.phone,
+        verified: true,
+        verificationToken: token,
+      },
+      'Mobile number verified successfully.'
+    );
+  } catch (err) {
+    console.error(err);
+    return fail(res, 'Failed to verify OTP', 500);
+  }
+};
+
+// POST /auth/password/setup — public, single-use token
+export const passwordSetup = async (req: Request, res: Response) => {
+  try {
+    const parsed = passwordSetupSchema.safeParse(req.body);
+    if (!parsed.success) return fail(res, parsed.error.issues[0].message, 400, 'VALIDATION_FAILED');
+    const { token, password } = parsed.data;
+
+    const payload = await consumePasswordSetupToken(token);
+    if (!payload) return fail(res, 'Invalid or expired password setup token', 410, 'TOKEN_INVALID');
+
+    await setStudentPassword(payload.studentId, payload.tenantId, password);
+    return ok(res, null, 'Password set successfully. You can now log in.');
+  } catch (err) {
+    console.error(err);
+    return fail(res, 'Failed to set password', 500);
   }
 };
 
