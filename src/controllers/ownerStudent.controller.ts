@@ -58,10 +58,14 @@ function absoluteUrl(req: Request, pathname: string): string {
 
 async function buildPasswordSetupDelivery(req: Request, studentId: string, tenantId: string) {
   const token = await issuePasswordSetupToken(studentId, tenantId);
-  const devSetupUrl =
-    process.env.NODE_ENV !== 'production'
-      ? absoluteUrl(req, `/api/v1/auth/password/setup?token=${token}`)
-      : undefined;
+  // Expose the setup URL when it can actually be delivered to a human:
+  // - non-production (dev convenience), or
+  // - no SMS/WhatsApp channel configured (NONE) — otherwise the link is never
+  //   delivered anywhere and the owner has no way to hand it to the student.
+  const exposeUrl = process.env.NODE_ENV !== 'production' || CONFIGURED_CHANNEL === 'NONE';
+  const devSetupUrl = exposeUrl
+    ? absoluteUrl(req, `/api/v1/auth/password/setup?token=${token}`)
+    : undefined;
   return {
     deliveryStatus: CONFIGURED_CHANNEL === 'NONE' ? 'PENDING' : 'REQUESTED',
     deliveryChannel: CONFIGURED_CHANNEL,

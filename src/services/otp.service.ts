@@ -1,7 +1,19 @@
 import { redis } from '../config/redis';
 
-const DEV_ALLOWED_PHONE = '9876543210';
+const DEFAULT_ALLOWED_PHONE = '9876543210';
 const DEV_OTP = '123456';
+
+function isPhoneAllowed(phone: string): boolean {
+  const raw = process.env.OTP_ALLOWED_PHONES?.trim();
+  if (!raw) return phone === DEFAULT_ALLOWED_PHONE; // default: single dev number
+  return raw.split(',').some((entry) => {
+    const e = entry.trim();
+    if (!e) return false;
+    if (e === '*') return true;
+    if (e.endsWith('*')) return phone.startsWith(e.slice(0, -1));
+    return phone === e;
+  });
+}
 const OTP_TTL_SECONDS = 5 * 60; // 5 min
 const RESEND_COOLDOWN_SECONDS = 30;
 const MAX_SENDS_PER_WINDOW = 3;
@@ -26,12 +38,13 @@ export async function sendOtp(rawPhone: string): Promise<SendOtpResult> {
     return { ok: false, message: 'Invalid phone number', code: 'INVALID_PHONE' };
   }
 
-  // Dev mode: allowlist enforced only in production (SMS gateway later).
-  // In dev, any valid 10-digit phone can receive the dev OTP (123456).
-  if (process.env.NODE_ENV === 'production' && phone !== DEV_ALLOWED_PHONE) {
+  // Allowlist enforced only in production (no SMS gateway yet — dev OTP 123456
+  // would otherwise let anyone verify any phone). Config via OTP_ALLOWED_PHONES:
+  // comma-separated exact numbers and/or prefixes ending with '*' ('*' = allow all).
+  if (process.env.NODE_ENV === 'production' && !isPhoneAllowed(phone)) {
     return {
       ok: false,
-      message: 'Phone not allowed for OTP (dev allowlist: 9876543210)',
+      message: `Phone not allowed for OTP (allowlist: ${process.env.OTP_ALLOWED_PHONES?.trim() || DEFAULT_ALLOWED_PHONE})`,
       code: 'PHONE_NOT_ALLOWED',
     };
   }
