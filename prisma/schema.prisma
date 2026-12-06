@@ -45,6 +45,7 @@ model Owner {
   timeSlots              TimeSlot[]
   feePlans               FeePlan[]
   students               Student[]
+  studentRequests        StudentRequest[]
   admissions             Admission[]
   seatAssignments        SeatAssignment[]
   feeObligations         FeeObligation[]
@@ -263,10 +264,14 @@ model Student {
   parent_mobile     String?
   address           String?
   college           String?
+  course            String?
   emergency_contact String?
   status            String   @default("active") // active/cancelled
   password          String
   password_setup_required Boolean @default(false) // owner-created students set password via link
+  fee_reminders_enabled      Boolean @default(true)
+  attendance_alerts_enabled  Boolean @default(true)
+  announcements_enabled      Boolean @default(true)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -280,8 +285,32 @@ model Student {
   lockers         LockerAssignment[]
   overdueTracking OverdueTracking[]
   attendanceLogs  AttendanceLog[]
+  studentRequests StudentRequest[]
 
   @@map("students")
+}
+
+model StudentRequest {
+  request_id     String   @id @default(uuid())
+  tenant_id      String
+  student_id     String
+  category       String // seat_booking, seat_change, membership_renewal, support_issue
+  status         String   @default("pending") // pending, approved, rejected, resolved
+  title          String
+  description    String?
+  reason         String? // student-provided reason for the request
+  decision_reason String? // owner/coordinator decision note
+  decided_by     String?
+  decided_at     DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  owner   Owner   @relation(fields: [tenant_id], references: [tenant_id])
+  student Student @relation(fields: [student_id], references: [student_id])
+
+  @@index([tenant_id, status])
+  @@index([tenant_id, student_id])
+  @@map("student_requests")
 }
 
 model FeePlan {
@@ -623,6 +652,7 @@ model ActivityLog {
   role            String
   device          String?
   action          String
+  metadata        Json?
   reading_room_id String?
   timestamp       DateTime @default(now())
 
