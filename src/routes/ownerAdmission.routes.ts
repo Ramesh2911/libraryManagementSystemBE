@@ -7,6 +7,7 @@ import {
   createOwnerAdmission,
   getAdmissionDetails,
 } from '../controllers/ownerAdmission.controller';
+import { createAdmissionPayment } from '../controllers/ownerPayment.controller';
 import { authenticateToken, requireRole, requireModule } from '../middleware/auth.middleware';
 
 const router = Router();
@@ -23,6 +24,7 @@ router.post('/fee-quote', quoteAdmissionFee);
 
 // Draft + seat reservation (idempotent), then details
 router.post('/', createOwnerAdmission);
+router.post('/:admissionId/payments', createAdmissionPayment);
 router.get('/:admissionId', getAdmissionDetails);
 
 export default router;
