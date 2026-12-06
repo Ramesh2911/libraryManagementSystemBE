@@ -58,6 +58,8 @@ tags:
     description: "Offer banners CRUD + active feed (implemented)"
   - name: Notifications
     description: "In-app notifications list/unread/mark-read (implemented)"
+  - name: Expenses
+    description: "Expense CRUD, summary, receipt upload, categories (implemented - expense_management_api.md)"
   - name: Owner Analytics
     description: "Consolidated analytics + export (planned - owner_analytics_api.md)"
 security:
@@ -4199,6 +4201,357 @@ paths:
         '201': { $ref: '#/components/responses/Envelope200' }
         '409': { $ref: '#/components/responses/Error409' }
 
+  # ===================== EXPENSES (expense_management_api.md) =====================
+  /api/v1/expenses:
+    get:
+      tags: [Expenses]
+      summary: "List expenses with filters + pagination"
+      description: |
+        Owner + Coordinator shared (expense_management_api.md §4). Only `POSTED`, non-deleted expenses.
+        Period default when omitted: `all`. Search matches description or category name.
+      x-status: implemented
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+          description: "Matches description or category name (case-insensitive)"
+        - name: category_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: category
+          in: query
+          schema: { type: string }
+          description: "Alternative category name filter (case-insensitive exact)"
+        - name: payment_method
+          in: query
+          schema: { type: string, enum: [upi, cash, card, bank_transfer] }
+        - name: period
+          in: query
+          schema: { type: string, enum: [all, today, this_week, this_month, custom] }
+          description: "Default: all"
+        - name: from_date
+          in: query
+          schema: { type: string, format: date, example: '2026-12-01' }
+          description: "Required when period=custom (inclusive)"
+        - name: to_date
+          in: query
+          schema: { type: string, format: date, example: '2026-12-31' }
+          description: "Required when period=custom (inclusive)"
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: "{items[], pagination{page,limit,total,total_pages}}"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          items:
+                            type: array
+                            items: { $ref: '#/components/schemas/Expense' }
+                          pagination:
+                            type: object
+                            properties:
+                              page: { type: integer, example: 1 }
+                              limit: { type: integer, example: 20 }
+                              total: { type: integer, example: 5 }
+                              total_pages: { type: integer, example: 1 }
+        '400': { $ref: '#/components/responses/Error400' }
+    post:
+      tags: [Expenses]
+      summary: "Create expense (Add Expense form)"
+      description: |
+        Owner + Coordinator shared (expense_management_api.md §3). Status defaults to `POSTED`.
+        Category contract: `category_id` only (validated per tenant). Receipt upload is a separate endpoint.
+        Library is derived from the active hub switch, else the tenant's first active library.
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, category_id, payment_method, expense_date]
+              properties:
+                amount: { type: number, exclusiveMinimum: true, example: 1250 }
+                category_id: { type: string, format: uuid, description: "Must exist for the tenant and be active" }
+                payment_method: { type: string, enum: [upi, cash, card, bank_transfer] }
+                expense_date: { type: string, format: date-time, example: '2026-11-30T16:30:00+05:30' }
+                description: { type: string, example: 'Electricity bill for Room 2 (A/C Zone)' }
+            example:
+              amount: 1250
+              category_id: category-uuid-here
+              payment_method: upi
+              expense_date: '2026-11-30T16:30:00+05:30'
+              description: Electricity bill for Room 2 (A/C Zone)
+      responses:
+        '201':
+          description: "Expense created"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Expense' }
+        '400': { $ref: '#/components/responses/Error400' }
+        '401': { $ref: '#/components/responses/Error401' }
+        '403': { $ref: '#/components/responses/Error403' }
+  /api/v1/expenses/summary:
+    get:
+      tags: [Expenses]
+      summary: "Expense summary (totals + budget)"
+      description: |
+        Owner + Coordinator shared (expense_management_api.md §5).
+        `budget_amount` comes from `Library.monthly_budget` (null until configured; not hardcoded).
+        `spent_percentage` is null when no budget is set. Cash = `cash`; online = `upi|card|bank_transfer`.
+      x-status: implemented
+      parameters:
+        - name: period
+          in: query
+          schema: { type: string, enum: [all, today, this_week, this_month, custom] }
+          description: "Default: all"
+        - name: from_date
+          in: query
+          schema: { type: string, format: date }
+          description: "Required when period=custom"
+        - name: to_date
+          in: query
+          schema: { type: string, format: date }
+          description: "Required when period=custom"
+      responses:
+        '200':
+          description: "Summary totals"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ExpenseSummary' }
+        '400': { $ref: '#/components/responses/Error400' }
+  /api/v1/expenses/{id}:
+    get:
+      tags: [Expenses]
+      summary: "View one expense"
+      x-status: implemented
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: "Expense details"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Expense' }
+        '404': { $ref: '#/components/responses/Error404' }
+    patch:
+      tags: [Expenses]
+      summary: "Edit expense (partial update)"
+      description: "At least one editable field required. category_id re-validated when supplied."
+      x-status: implemented
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                amount: { type: number, exclusiveMinimum: true }
+                category_id: { type: string, format: uuid }
+                payment_method: { type: string, enum: [upi, cash, card, bank_transfer] }
+                expense_date: { type: string, format: date-time }
+                description: { type: string }
+            example:
+              amount: 1400
+              payment_method: bank_transfer
+      responses:
+        '200':
+          description: "Updated expense"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Expense' }
+        '400': { $ref: '#/components/responses/Error400' }
+        '404': { $ref: '#/components/responses/Error404' }
+    delete:
+      tags: [Expenses]
+      summary: "Delete expense (soft delete)"
+      description: "Soft-deleted expenses are excluded from list, totals, summary, and analytics."
+      x-status: implemented
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: "Deleted"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string, format: uuid }
+                          deleted: { type: boolean, example: true }
+        '404': { $ref: '#/components/responses/Error404' }
+  /api/v1/expenses/{id}/receipt:
+    post:
+      tags: [Expenses]
+      summary: "Upload expense receipt (multipart)"
+      description: |
+        Owner + Coordinator shared (expense_management_api.md §10). Form field `file`.
+        Allowed: PNG/JPG/WEBP images or PDF, max 5 MB. Files are stored under `/uploads/`.
+      x-status: implemented
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary, description: "Receipt image or PDF (max 5 MB)" }
+      responses:
+        '200':
+          description: "Receipt saved"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          expense_id: { type: string, format: uuid }
+                          receipt_url: { type: string, format: uri }
+        '400': { $ref: '#/components/responses/Error400' }
+        '404': { $ref: '#/components/responses/Error404' }
+  /api/v1/expense-categories:
+    get:
+      tags: [Expenses]
+      summary: "List expense categories"
+      description: |
+        Owner + Coordinator shared (expense_management_api.md §9.1). `data` is a bare array.
+        The 5 built-ins are lazy-seeded per tenant on first call.
+      x-status: implemented
+      responses:
+        '200':
+          description: "Category list"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/ExpenseCategory' }
+        '401': { $ref: '#/components/responses/Error401' }
+        '403': { $ref: '#/components/responses/Error403' }
+    post:
+      tags: [Expenses]
+      summary: "Add custom expense category"
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, example: Cleaning Supplies }
+            example:
+              name: Cleaning Supplies
+      responses:
+        '201':
+          description: "Category created (is_custom: true)"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ExpenseCategory' }
+        '400': { $ref: '#/components/responses/Error400' }
+  /api/v1/expense-categories/{id}:
+    delete:
+      tags: [Expenses]
+      summary: "Delete custom expense category"
+      description: |
+        Custom categories only (built-ins → 400 `CATEGORY_NOT_DELETABLE`).
+        If expenses reference the category it is deactivated (`is_active: false`) instead of removed;
+        unreferenced custom categories are hard-deleted → `{id, deleted: true}`.
+      x-status: implemented
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: "Deleted or deactivated"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        oneOf:
+                          - type: object
+                            properties:
+                              id: { type: string, format: uuid }
+                              deleted: { type: boolean, example: true }
+                          - $ref: '#/components/schemas/ExpenseCategory'
+        '400': { $ref: '#/components/responses/Error400' }
+        '404': { $ref: '#/components/responses/Error404' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -4401,12 +4754,50 @@ components:
     SeatStatus:
       type: string
       enum: [vacant, occupied, reserved, half_day, blocked, maintenance]
+    Expense:
+      type: object
+      description: "Doc-exact expense shape (expense_management_api.md §2/§3); created_by omitted per examples"
+      properties:
+        id: { type: string, format: uuid }
+        amount: { type: number, example: 1250 }
+        category_id: { type: string, format: uuid, nullable: true }
+        category_name: { type: string, example: Electricity & Power }
+        payment_method: { type: string, enum: [upi, cash, card, bank_transfer] }
+        expense_date: { type: string, format: date-time, example: '2026-11-30T16:30:00+05:30' }
+        description: { type: string, nullable: true }
+        receipt_url: { type: string, format: uri, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    ExpenseCategory:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: Electricity & Power }
+        is_custom: { type: boolean, example: false }
+        is_active: { type: boolean, example: true }
+    ExpenseSummary:
+      type: object
+      properties:
+        total_spend: { type: number, example: 14250 }
+        cash_total: { type: number, example: 850 }
+        online_total: { type: number, example: 13400 }
+        total_entries: { type: integer, example: 5 }
+        budget_amount:
+          type: number
+          nullable: true
+          example: 20000
+          description: "Library.monthly_budget; null until configured per library"
+        spent_percentage:
+          type: number
+          nullable: true
+          example: 71.25
+          description: "null when budget_amount is null or 0"
     LockerStatus:
       type: string
       enum: [AVAILABLE, ASSIGNED, MAINTENANCE]
     CoordinatorPermissions:
       type: object
-      description: "Partial boolean map over the 10 modules. Missing key = false (denied). Owner sets these; coordinator only acts on modules set to true."
+      description: "Partial boolean map over the 11 modules. Missing key = false (denied). Owner sets these; coordinator only acts on modules set to true."
       additionalProperties: false
       properties:
         students: { type: boolean, example: true }
@@ -4419,3 +4810,4 @@ components:
         attendance: { type: boolean, example: true }
         setup: { type: boolean, example: false }
         analytics: { type: boolean, example: false }
+        expenses: { type: boolean, example: true }

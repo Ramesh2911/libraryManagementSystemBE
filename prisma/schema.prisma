@@ -55,6 +55,7 @@ model Owner {
   refunds                Refund[]
   transactions           Transaction[]
   expenses               Expense[]
+  expenseCategories      ExpenseCategory[]
   coordinators           Coordinator[]
   coordinatorAssignments CoordinatorAssignment[]
   lockers                Locker[]
@@ -95,11 +96,12 @@ model Library {
   pin_code     String?
   latitude     Float?
   longitude    Float?
-  setup_status String    @default("DRAFT") // DRAFT, IN_PROGRESS, COMPLETED
-  completed_at DateTime?
-  status       String    @default("active") // active/deleted
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  setup_status   String    @default("DRAFT") // DRAFT, IN_PROGRESS, COMPLETED
+  completed_at   DateTime?
+  status         String    @default("active") // active/deleted
+  monthly_budget Float? // expense budget for this library (null = unconfigured)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   owner              Owner               @relation(fields: [tenant_id], references: [tenant_id])
   floors             Floor[]
@@ -508,23 +510,39 @@ model Transaction {
 }
 
 model Expense {
-  expense_id       String   @id @default(uuid())
+  expense_id       String    @id @default(uuid())
   tenant_id        String
   library_id       String
+  category_id      String? // ExpenseCategory FK (nullable for legacy rows)
   category         String
   amount           Float
   transaction_date DateTime
   payment_method   String
   description      String?
   receipt_file_id  String?
-  status           String   @default("POSTED") // DRAFT, SUBMITTED, APPROVED, POSTED
+  status           String    @default("POSTED") // DRAFT, SUBMITTED, APPROVED, POSTED
   created_by       String?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  deleted_at       DateTime? // soft delete (expense_management_api.md)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   owner Owner @relation(fields: [tenant_id], references: [tenant_id])
 
   @@map("expenses")
+}
+
+model ExpenseCategory {
+  expense_category_id String   @id @default(uuid())
+  tenant_id           String
+  name                String
+  is_custom           Boolean  @default(false)
+  is_active           Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  owner Owner @relation(fields: [tenant_id], references: [tenant_id])
+
+  @@map("expense_categories")
 }
 
 model Coordinator {
