@@ -8,7 +8,7 @@ import {
 } from '../validations/offer.validation';
 import { ok, fail } from '../utils/response';
 
-function toApiOffer(o: any) {
+export function toApiOffer(o: any) {
   return {
     offerId: o.offer_id,
     libraryId: o.library_id ?? null,
