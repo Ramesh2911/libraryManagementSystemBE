@@ -614,12 +614,14 @@ model Visitor {
   email            String?
   company          String?
   purpose          String?
+  other_purpose    String?
   number_of_people Int       @default(1)
   scheduled_at     DateTime?
   notes            String?
   checked_in_at    DateTime?
   checked_out_at   DateTime?
   status           String    @default("SCHEDULED") // SCHEDULED, CHECKED_IN, CHECKED_OUT, CANCELLED
+  deleted_at       DateTime?
   created_by       String?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt

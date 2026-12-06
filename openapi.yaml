@@ -302,11 +302,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/RawError' }
               example: { error: "Invalid refresh token" }
-  /auth/refresh-token:
+  /api/v1/auth/refresh-token:
     post:
       tags: [Auth]
-      summary: "Refresh access token (doc-style path)"
-      description: "Alias of POST /api/v1/auth/refresh (raw token pair response; body field `token`)."
+      summary: "Refresh access token (doc alias path)"
+      description: "Doc alias of POST /api/v1/auth/refresh. Accepts `refreshToken` or `token`; envelope response."
       x-status: implemented
       security: []
       requestBody:
@@ -334,11 +334,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RawError' }
-  /admin/auth/login:
+  /api/v1/admin/auth/login:
     post:
       tags: [Auth, Admin]
-      summary: "Super-admin login (doc-style path)"
-      description: "Alias of POST /api/v1/auth/admin/login — raw token pair response."
+      summary: "Super-admin login (doc alias path)"
+      description: "Doc alias of POST /api/v1/auth/admin/login — raw token pair response."
       x-status: implemented
       security: []
       requestBody:
@@ -831,6 +831,64 @@ paths:
         '404': { $ref: '#/components/responses/Error404' }
 
   # ===================== FLOORS (implemented) =====================
+  /api/v1/fee-plans:
+    get:
+      tags: [Fee Plans]
+      summary: "List fee plans"
+      description: "Raw array response (legacy controller)."
+      x-status: implemented
+      responses:
+        '200':
+          description: "Fee plan array"
+          content:
+            application/json:
+              schema: { type: array, items: { type: object } }
+    post:
+      tags: [Fee Plans]
+      summary: "Create fee plan"
+      description: "Raw object response (legacy controller)."
+      x-status: implemented
+      responses:
+        '201':
+          description: "Created fee plan"
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/Error400' }
+  /api/v1/fee-plans/{id}:
+    patch:
+      tags: [Fee Plans]
+      summary: "Update fee plan"
+      description: "Raw object response (legacy controller)."
+      x-status: implemented
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: "Updated fee plan"
+          content:
+            application/json:
+              schema: { type: object }
+        '404': { $ref: '#/components/responses/Error404' }
+    delete:
+      tags: [Fee Plans]
+      summary: "Delete fee plan"
+      x-status: implemented
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: "Deleted"
+          content:
+            application/json:
+              schema: { type: object }
+        '404': { $ref: '#/components/responses/Error404' }
   /api/v1/floors:
     get:
       tags: [Floors]
@@ -1903,7 +1961,7 @@ paths:
       summary: "List visitors + status summary"
       description: |
         Owner + Coordinator shared (visitor_management_api.md).
-        Summary counts are computed from the UNFILTERED set; query filters apply only to `visitors`.
+        Summary counts exclude soft-deleted visitors; query filters apply only to `visitors`.
       x-status: implemented
       parameters:
         - name: search
@@ -1917,7 +1975,7 @@ paths:
         - name: libraryId
           in: query
           schema: { type: string }
-          description: "Filters the visitors array only; summary counts remain unfiltered"
+          description: "Filters the visitors array only; summary counts exclude soft-deleted visitors"
         - name: from_date
           in: query
           schema: { type: string, format: date, example: '2026-11-01' }
@@ -2041,6 +2099,115 @@ paths:
         '404': { $ref: '#/components/responses/Error404' }
 
   # ===================== COORDINATORS =====================
+  /api/v1/visitors/{id}:
+    get:
+      tags: [Visitors]
+      summary: "View a single visitor (visitor_view_edit_delete_api.md)"
+      description: "Owner + Coordinator shared. Soft-deleted visitors return 404."
+      x-status: implemented
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: "Visitor details"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/VisitorDetail' }
+        '404': { $ref: '#/components/responses/Error404' }
+    patch:
+      tags: [Visitors]
+      summary: "Edit visitor (partial update; status changes via /{id}/status)"
+      description: "At least one editable field required. purpose=Other requires other_purpose."
+      x-status: implemented
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                full_name: { type: string }
+                phone_number: { type: string }
+                whatsapp_number: { type: string }
+                email: { type: string, format: email }
+                purpose:
+                  type: string
+                  enum: ["Study / Workspace Visit", Meeting, Enquiry, "Admission Enquiry", "Parent Visit", Other]
+                other_purpose: { type: string, description: "Required when purpose is Other; cleared when purpose changes away from Other" }
+                company: { type: string }
+                persons: { type: integer, minimum: 1 }
+                visit_date_time: { type: string, format: date-time }
+                notes: { type: string }
+      responses:
+        '200':
+          description: "Updated visitor (no created_at)"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string, format: uuid }
+                          full_name: { type: string }
+                          phone_number: { type: string }
+                          whatsapp_number: { type: string, nullable: true }
+                          email: { type: string, format: email, nullable: true }
+                          purpose: { type: string, nullable: true }
+                          other_purpose: { type: string, nullable: true }
+                          company: { type: string, nullable: true }
+                          persons: { type: integer, minimum: 1 }
+                          visit_date_time: { type: string, format: date-time, nullable: true }
+                          notes: { type: string, nullable: true }
+                          status: { type: string, enum: [checked_in, checked_out] }
+                          updated_at: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/Error400' }
+        '404': { $ref: '#/components/responses/Error404' }
+    delete:
+      tags: [Visitors]
+      summary: "Delete visitor (soft delete; blocked while checked_in)"
+      description: "Soft delete via deleted_at. Checked-in visitors require checkout first (409 VISITOR_CHECKED_IN)."
+      x-status: implemented
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: "{id, deleted:true}"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string, format: uuid }
+                          deleted: { type: boolean, example: true }
+        '403': { $ref: '#/components/responses/Error403' }
+        '404': { $ref: '#/components/responses/Error404' }
+        '409': { $ref: '#/components/responses/Error409' }
   /api/v1/coordinators:
     get:
       tags: [Coordinators]
@@ -3001,7 +3168,8 @@ paths:
     post:
       tags: [Owner Students, Payments]
       summary: "Mark payment failed / reversed"
-      x-status: implemented
+      description: "Not implemented - payment status is exposed via GET /owner/payments/{id}."
+      x-status: planned
       parameters:
         - name: id
           in: path
@@ -3153,13 +3321,17 @@ paths:
           schema: { type: string }
       responses:
         '200': { $ref: '#/components/responses/Envelope200' }
-  /api/v1/owner/hubs/{hubId}/zones:
+  /api/v1/owner/hubs/{hubId}/floors/{floorId}/zones:
     get:
       tags: [Owner Dashboard]
-      summary: "Zones for hub (dashboard filter)"
+      summary: "Zones for hub floor (dashboard filter)"
       x-status: implemented
       parameters:
         - name: hubId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: floorId
           in: path
           required: true
           schema: { type: string }
@@ -3197,6 +3369,13 @@ paths:
         - name: floorId
           in: query
           schema: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Envelope200' }
+  /api/v1/owner/dashboard/seats/summary:
+    get:
+      tags: [Owner Dashboard]
+      summary: "Seat summary block (filled/pending/vacant + totals)"
+      x-status: implemented
       responses:
         '200': { $ref: '#/components/responses/Envelope200' }
   /api/v1/owner/dashboard/business-overview:
@@ -3486,6 +3665,31 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Envelope200' }
         '404': { $ref: '#/components/responses/Error404' }
+
+  /api/v1/owner/notifications:
+    get:
+      tags: [Notifications]
+      summary: "List in-app notifications (owner alias)"
+      x-status: implemented
+      parameters:
+        - name: unread
+          in: query
+          schema: { type: string, enum: ['true', 'false'] }
+        - name: category
+          in: query
+          schema: { type: string, enum: [SYSTEM, PAYMENT_SUCCESS, FEE_REMINDER, ADMISSION, OVERDUE, PROMO] }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50, maximum: 200 }
+      responses:
+        '200': { $ref: '#/components/responses/Envelope200' }
+  /api/v1/owner/notifications/mark-read:
+    patch:
+      tags: [Notifications]
+      summary: "Mark all notifications read (owner alias)"
+      x-status: implemented
+      responses:
+        '200': { $ref: '#/components/responses/Envelope200' }
 
   # ===================== OWNER ANALYTICS (implemented - SmartLibrary_Owner_Analytics_and_All_Reading_Rooms_API_Contract.md) =====================
   /api/v1/owner/analytics:
@@ -3956,6 +4160,12 @@ paths:
 
   # ===================== OWNER COORDINATOR PROVISIONING (planned envelope variant) =====================
   /api/v1/owner/coordinators:
+    get:
+      tags: [Coordinators]
+      summary: "List coordinators (owner alias)"
+      x-status: implemented
+      responses:
+        '200': { $ref: '#/components/responses/Envelope200' }
     post:
       tags: [Coordinators]
       summary: "Provision coordinator (owner setup flow, envelope contract)"
@@ -4133,6 +4343,24 @@ components:
         visit_date_time: { type: string, format: date-time, nullable: true }
         notes: { type: string, nullable: true }
         status: { type: string, enum: [checked_in, checked_out] }
+    VisitorDetail:
+      type: object
+      description: "Doc-exact detail shape (visitor_view_edit_delete_api.md); absent optional fields are null"
+      properties:
+        id: { type: string, format: uuid }
+        full_name: { type: string }
+        phone_number: { type: string }
+        whatsapp_number: { type: string, nullable: true }
+        email: { type: string, format: email, nullable: true }
+        purpose: { type: string, nullable: true }
+        other_purpose: { type: string, nullable: true }
+        company: { type: string, nullable: true }
+        persons: { type: integer, minimum: 1 }
+        visit_date_time: { type: string, format: date-time, nullable: true }
+        notes: { type: string, nullable: true }
+        status: { type: string, enum: [checked_in, checked_out] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
     Offer:
       type: object
       properties:

@@ -19,18 +19,25 @@ export function ok<T>(res: Response, data: T, message = 'OK', status = 200): Res
   return res.status(status).json(body);
 }
 
+export interface FieldError {
+  field: string;
+  message: string;
+}
+
 export function fail(
   res: Response,
   message: string,
   status = 500,
-  code?: string
+  code?: string,
+  errors?: FieldError[]
 ): Response {
-  const body: Envelope & { code?: string } = {
+  const body: Envelope & { code?: string; errors?: FieldError[] } = {
     success: false,
     statusCode: status,
     message,
     timestamp: new Date().toISOString(),
   };
   if (code) body.code = code;
+  if (errors?.length) body.errors = errors;
   return res.status(status).json(body);
 }
