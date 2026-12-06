@@ -7,6 +7,7 @@ import {
   verify2FASetup,
   verify2FALogin,
   refreshToken,
+  refreshTokenDoc,
   logout,
   resetPassword,
   getSessions,
@@ -27,6 +28,7 @@ router.post('/login', tenantLogin); // phone + password (all tenant roles)
 router.post('/login/verify-2fa', verify2FALogin);
 router.post('/admin/login', superAdminLogin); // web admin: phone + password (no OTP)
 router.post('/refresh', refreshToken);
+router.post('/refresh-token', refreshTokenDoc); // doc path alias
 router.post('/logout', logout);
 
 // Phone OTP (account creation + password reset only; NOT for login)
