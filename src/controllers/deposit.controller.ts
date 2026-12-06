@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { getTenantPrisma } from '../config/prisma';
+import { prisma, getTenantPrisma } from '../config/prisma';
 import { createDepositSchema, refundDepositSchema } from '../validations/deposit.validation';
 
 export const createDeposit = async (req: Request, res: Response) => {
@@ -36,7 +36,7 @@ export const refundDeposit = async (req: Request, res: Response) => {
     
     const data = refundDepositSchema.parse(req.body);
 
-    const result = await prismaTenant.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       const deposit = await tx.deposit.findUnique({ where: { deposit_id: depositId } });
       if (!deposit || deposit.status === 'REFUNDED') {
         throw new Error('Deposit not found or already fully refunded');
@@ -80,7 +80,7 @@ export const refundDeposit = async (req: Request, res: Response) => {
       });
 
       return { deposit: updatedDeposit, refund };
-    });
+    }, { timeout: 30_000, maxWait: 10_000 });
 
     res.json({ message: 'Refund processed successfully', data: result });
   } catch (error: any) {

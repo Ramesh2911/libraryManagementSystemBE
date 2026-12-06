@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import ExcelJS from 'exceljs';
-import { getTenantPrisma } from '../config/prisma';
+import { prisma, getTenantPrisma } from '../config/prisma';
 import { ok, fail } from '../utils/response';
 import {
   getVerification,
@@ -1172,7 +1172,7 @@ export const transferStudentSeat = async (req: Request, res: Response) => {
     }
 
     const now = new Date();
-    const result = await prismaTenant.$transaction(async (tx: any) => {
+    const result = await prisma.$transaction(async (tx: any) => {
       await tx.seatAssignment.update({
         where: { assignment_id: activeAssignment.assignment_id },
         data: { status: 'TRANSFERRED', end_at: now },
@@ -1206,7 +1206,7 @@ export const transferStudentSeat = async (req: Request, res: Response) => {
         },
       });
       return created;
-    });
+    }, { timeout: 30_000, maxWait: 10_000 });
 
     return ok(
       res,
@@ -1256,7 +1256,7 @@ export const changeStudentLifecycle = async (req: Request, res: Response) => {
 
     const left = status === 'left_student';
 
-    await prismaTenant.$transaction(async (tx: any) => {
+    await prisma.$transaction(async (tx: any) => {
       if (left) {
         // Release active seat + end active admissions; keep all history
         await tx.seatAssignment.updateMany({
@@ -1293,7 +1293,7 @@ export const changeStudentLifecycle = async (req: Request, res: Response) => {
           },
         },
       });
-    });
+    }, { timeout: 30_000, maxWait: 10_000 });
 
     return ok(
       res,

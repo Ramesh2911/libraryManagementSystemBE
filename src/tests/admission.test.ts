@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { createAdmission, cancelAdmission } from '../controllers/admission.controller';
-import { getTenantPrisma } from '../config/prisma';
+import { getTenantPrisma, prisma } from '../config/prisma';
 
 jest.mock('../config/prisma');
 
@@ -39,6 +39,8 @@ describe('Admission Controller', () => {
       })
     };
     (getTenantPrisma as jest.Mock).mockReturnValue(mockPrismaTenant);
+    // admission controller runs multi-step writes on the base client's $transaction
+    (prisma as any).$transaction.mockImplementation(async (callback: any) => callback(txMock));
   });
 
   describe('createAdmission', () => {

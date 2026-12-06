@@ -296,7 +296,7 @@ export const confirmPayment = async (req: Request, res: Response) => {
       });
 
       return { updated, seatId, admissionStatus };
-    });
+    }, { timeout: 30_000, maxWait: 10_000 });
 
     // Release seat hold (payment completed)
     if (admissionId) {

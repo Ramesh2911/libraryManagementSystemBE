@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { getTenantPrisma } from '../config/prisma';
+import { prisma as basePrisma, getTenantPrisma } from '../config/prisma';
 import { createLockerSchema, assignLockerSchema, updateLockerStatusSchema } from '../validations/locker.validation';
 import { ok, fail } from '../utils/response';
 
@@ -37,7 +37,7 @@ export const assignLocker = async (req: Request, res: Response) => {
     const prisma = getTenantPrisma(tenantId);
     const data = assignLockerSchema.parse(req.body);
 
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await basePrisma.$transaction(async (tx) => {
       const locker = await tx.locker.findUnique({ where: { locker_id: lockerId } });
       if (!locker || locker.status !== 'AVAILABLE') throw new Error('Locker is not available');
 
@@ -53,7 +53,7 @@ export const assignLocker = async (req: Request, res: Response) => {
 
       await tx.locker.update({ where: { locker_id: lockerId }, data: { status: 'ASSIGNED' } });
       return assignment;
-    });
+    }, { timeout: 30_000, maxWait: 10_000 });
 
     res.status(201).json({ message: 'Locker assigned successfully', data: result });
   } catch (error: any) {
@@ -67,7 +67,7 @@ export const releaseLocker = async (req: Request, res: Response) => {
     const lockerId = req.params.id as string;
     const prisma = getTenantPrisma(tenantId);
 
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await basePrisma.$transaction(async (tx) => {
       const activeAssignments = await tx.lockerAssignment.findMany({
         where: { locker_id: lockerId, status: 'ACTIVE' }
       });
@@ -86,7 +86,7 @@ export const releaseLocker = async (req: Request, res: Response) => {
       });
 
       return locker;
-    });
+    }, { timeout: 30_000, maxWait: 10_000 });
 
     res.json({ message: 'Locker released successfully', data: result });
   } catch (error: any) {

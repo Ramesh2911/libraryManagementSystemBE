@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { recordPayment } from '../controllers/payment.controller';
-import { getTenantPrisma } from '../config/prisma';
+import { getTenantPrisma, prisma } from '../config/prisma';
 
 jest.mock('../config/prisma');
 
@@ -35,6 +35,7 @@ describe('Payment Controller', () => {
       })
     };
     (getTenantPrisma as jest.Mock).mockReturnValue(mockPrismaTenant);
+    (prisma as any).$transaction.mockImplementation(async (callback: any) => callback(txMock));
   });
 
   describe('recordPayment', () => {

@@ -65,7 +65,7 @@ export const allocateSeat = async (req: Request, res: Response) => {
         }
       });
       return assignment;
-    });
+    }, { timeout: 30_000, maxWait: 10_000 });
 
     res.status(200).json({ message: 'Seat allocated successfully', assignment: result });
   } catch (error: any) {
@@ -88,7 +88,7 @@ export const transferSeat = async (req: Request, res: Response) => {
     
     const { student_id, new_seat_id, slot_id } = transferSeatSchema.parse(req.body);
 
-    const result = await prismaTenant.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       const activeAssignment = await tx.seatAssignment.findFirst({
         where: { seat_id: oldSeatId, student_id, status: 'ACTIVE' }
       });
@@ -128,7 +128,7 @@ export const transferSeat = async (req: Request, res: Response) => {
       });
 
       return newAssignment;
-    });
+    }, { timeout: 30_000, maxWait: 10_000 });
 
     res.status(200).json({ message: 'Seat transferred successfully', assignment: result });
   } catch (error: any) {
@@ -172,7 +172,7 @@ export const vacateSeat = async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'student_id is required to vacate' });
     }
 
-    const updated = await prismaTenant.$transaction(async (tx) => {
+    const updated = await prisma.$transaction(async (tx) => {
       const activeAssignment = await tx.seatAssignment.findFirst({
         where: { seat_id: seatId, student_id: studentId, status: 'ACTIVE' }
       });
@@ -185,7 +185,7 @@ export const vacateSeat = async (req: Request, res: Response) => {
         where: { assignment_id: activeAssignment.assignment_id },
         data: { status: 'CLOSED', end_at: new Date() }
       });
-    });
+    }, { timeout: 30_000, maxWait: 10_000 });
 
     res.json({ message: 'Seat vacated successfully', assignment: updated });
   } catch (error: any) {
