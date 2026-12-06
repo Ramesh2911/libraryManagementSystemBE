@@ -49,6 +49,8 @@ import ownerStudentRoutes from './routes/ownerStudent.routes';
 import ownerAdmissionRoutes from './routes/ownerAdmission.routes';
 import ownerPaymentRoutes from './routes/ownerPayment.routes';
 import ownerStudentRequestRoutes from './routes/ownerStudentRequest.routes';
+import studentProfileRoutes from './routes/studentProfile.routes';
+import adminAuthRoutes from './routes/adminAuth.routes';
 import offerRoutes from './routes/offer.routes';
 import notificationRoutes from './routes/notification.routes';
 import { swaggerUi, openapiSpec, swaggerUiOptions } from './swagger';
@@ -68,6 +70,8 @@ const mounts: Array<[string, import('express').Router]> = [
   ['/reading-rooms', readingRoomRoutes],
   ['/seats', seatRoutes],
   ['/students', studentRoutes],
+  ['/student', studentProfileRoutes], // doc path: /student/profile, /student/preferences, /student/register-profile
+  ['/admin/auth', adminAuthRoutes], // doc path alias: /admin/auth/login (before /admin)
   ['/admissions', admissionRoutes],
   ['/payments', paymentRoutes],
   ['/deposits', depositRoutes],
@@ -83,6 +87,7 @@ const mounts: Array<[string, import('express').Router]> = [
   ['/owner/admissions', ownerAdmissionRoutes], // must mount before generic /owner
   ['/owner/payments', ownerPaymentRoutes], // must mount before generic /owner
   ['/owner/student-requests', ownerStudentRequestRoutes], // must mount before generic /owner
+  ['/owner/coordinators', coordinatorRoutes], // doc path alias: POST /owner/coordinators
   ['/owner', ownerAnalyticsRoutes], // /owner/analytics/* + /owner/reading-rooms*
   ['/offers', offerRoutes],
   ['/notifications', notificationRoutes],

@@ -347,6 +347,28 @@ export const refreshToken = async (req: Request, res: Response) => {
   }
 };
 
+// Doc contract: POST /auth/refresh-token — body {refreshToken}, enveloped response
+export const refreshTokenDoc = async (req: Request, res: Response) => {
+  try {
+    const token = req.body?.refreshToken ?? req.body?.token;
+    if (!token) return fail(res, 'Refresh token is required', 400, 'VALIDATION_FAILED');
+
+    const refreshSecret = process.env.JWT_REFRESH_SECRET || 'refreshsecret';
+    const decoded: any = jwt.verify(token, refreshSecret);
+
+    const payload = { sub: decoded.sub, tenant_id: decoded.tenant_id, role: decoded.role };
+    const tokens = generateTokens(payload, decoded.role === 'SUPER_ADMIN');
+
+    return ok(
+      res,
+      { ...tokens, expiresInSeconds: 3600 },
+      'Access token refreshed.'
+    );
+  } catch (err) {
+    return fail(res, 'Invalid refresh token', 403, 'INVALID_REFRESH_TOKEN');
+  }
+};
+
 export const logout = async (req: Request, res: Response) => {
   res.json({ message: 'Logged out successfully (Remove token on client side)' });
 };
