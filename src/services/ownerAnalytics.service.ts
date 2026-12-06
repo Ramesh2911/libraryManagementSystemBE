@@ -203,6 +203,7 @@ function paymentWhere(libraryIds: string[], start: Date, end: Date) {
 function expenseWhere(libraryIds: string[], start: Date, end: Date) {
   return {
     status: 'POSTED',
+    deleted_at: null, // soft-deleted expenses excluded from analytics totals
     transaction_date: { gte: start, lt: end },
     ...(libraryIds.length ? { library_id: { in: libraryIds } } : {}),
   };

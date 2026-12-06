@@ -11,6 +11,7 @@ export const MODULES = [
   'attendance',
   'setup',
   'analytics',
+  'expenses',
 ] as const;
 
 export type ModuleName = (typeof MODULES)[number];

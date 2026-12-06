@@ -54,6 +54,8 @@ import adminAuthRoutes from './routes/adminAuth.routes';
 import ownerHubsRoutes from './routes/ownerHubs.routes';
 import offerRoutes from './routes/offer.routes';
 import notificationRoutes from './routes/notification.routes';
+import expenseRoutes from './routes/expense.routes';
+import expenseCategoryRoutes from './routes/expenseCategory.routes';
 import { swaggerUi, openapiSpec, swaggerUiOptions } from './swagger';
 import './jobs/cron'; // Start cron jobs
 
@@ -94,6 +96,8 @@ const mounts: Array<[string, import('express').Router]> = [
   ['/offers', offerRoutes],
   ['/notifications', notificationRoutes],
   ['/owner/notifications', notificationRoutes], // openapi stub aliases
+  ['/expenses', expenseRoutes], // expense_management_api.md
+  ['/expense-categories', expenseCategoryRoutes],
 ];
 for (const [path, router] of mounts) {
   app.use(`/api/v1${path}`, router);
