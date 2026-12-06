@@ -83,7 +83,7 @@ export const createAdmission = async (req: Request, res: Response) => {
       });
 
       return { admission, seat_assignments: createdAssignments, obligation };
-    });
+    }, { timeout: 30_000, maxWait: 10_000 });
 
     res.status(201).json({ message: 'Admission completed successfully', data: result });
   } catch (error: any) {
@@ -140,7 +140,7 @@ export const cancelAdmission = async (req: Request, res: Response) => {
       });
 
       return { cancelledAdmission, closedAssignmentsCount: activeAssignments.length };
-    });
+    }, { timeout: 30_000, maxWait: 10_000 });
 
     res.json({ message: 'Admission cancelled successfully', data: result });
   } catch (error: any) {

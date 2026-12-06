@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { getTenantPrisma } from '../config/prisma';
+import { getTenantPrisma, prisma } from '../config/prisma';
 import { createDeposit, refundDeposit } from '../controllers/deposit.controller';
 
 jest.mock('../config/prisma');
@@ -27,6 +27,7 @@ describe('Deposit Controller', () => {
       $transaction: jest.fn().mockImplementation(cb => cb(txMock))
     };
     (getTenantPrisma as jest.Mock).mockReturnValue(mockPrismaTenant);
+    (prisma as any).$transaction.mockImplementation(async (cb: any) => cb(txMock));
   });
 
   describe('createDeposit', () => {

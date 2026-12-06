@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
-import { getTenantPrisma } from '../config/prisma';
+import { prisma, getTenantPrisma } from '../config/prisma';
 import { verifyOtp } from '../services/otp.service';
 import { ok, fail } from '../utils/response';
 import { 
@@ -60,7 +60,7 @@ export const createCoordinator = async (req: Request, res: Response) => {
 
     const hashedPassword = await bcrypt.hash(data.password, 10);
     
-    const result = await prismaTenant.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       const coordinator = await tx.coordinator.create({
         data: {
           tenant_id: tenantId,
@@ -91,7 +91,7 @@ export const createCoordinator = async (req: Request, res: Response) => {
       }
 
       return coordinator;
-    });
+    }, { timeout: 30_000, maxWait: 10_000 });
     
     res.status(201).json({ message: 'Coordinator created successfully', coordinator: result });
   } catch (error: any) {
@@ -114,7 +114,7 @@ export const assignCoordinator = async (req: Request, res: Response) => {
 
     const data = assignCoordinatorSchema.parse(req.body);
 
-    await prismaTenant.$transaction(async (tx) => {
+    await prisma.$transaction(async (tx) => {
       // Replace all existing assignments (Close them)
       await tx.coordinatorAssignment.updateMany({
         where: { coordinator_id: coordinatorId, status: 'ACTIVE' },
@@ -138,7 +138,7 @@ export const assignCoordinator = async (req: Request, res: Response) => {
           }
         });
       }
-    });
+    }, { timeout: 30_000, maxWait: 10_000 });
 
     res.json({ message: 'Coordinator assignments updated' });
   } catch (error: any) {

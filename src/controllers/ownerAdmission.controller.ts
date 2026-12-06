@@ -617,7 +617,7 @@ export const createOwnerAdmission = async (req: Request, res: Response) => {
       });
 
       return { admission, assignment, obligation, feePlan };
-    });
+    }, { timeout: 30_000, maxWait: 10_000 });
 
     // Post-commit side effects (best effort)
     await redis.del(`admission_quote:${data.quoteId}`);

@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { getTenantPrisma } from '../config/prisma';
+import { getTenantPrisma, prisma } from '../config/prisma';
 import { createCoordinator, assignCoordinator } from '../controllers/coordinator.controller';
 import bcrypt from 'bcryptjs';
 
@@ -28,6 +28,7 @@ describe('Coordinator Controller', () => {
       $transaction: jest.fn().mockImplementation(cb => cb(txMock))
     };
     (getTenantPrisma as jest.Mock).mockReturnValue(mockPrismaTenant);
+    (prisma as any).$transaction.mockImplementation(async (cb: any) => cb(txMock));
     (bcrypt.hash as jest.Mock).mockResolvedValue('hashed_password');
   });
 

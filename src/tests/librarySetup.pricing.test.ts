@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { getTenantPrisma } from '../config/prisma';
+import { getTenantPrisma, prisma } from '../config/prisma';
 import { putPricing, getPricing } from '../controllers/librarySetup.controller';
 
 jest.mock('../config/prisma');
@@ -36,6 +36,8 @@ describe('putPricing / getPricing', () => {
       $executeRaw: jest.fn(),
     };
     (getTenantPrisma as jest.Mock).mockReturnValue(mockPrismaTenant);
+    // controller runs multi-step writes on the base client's $transaction
+    (prisma as any).$transaction.mockImplementation(async (fn: any) => fn(mockPrismaTenant));
     mockPrismaTenant.library.findFirst.mockResolvedValue({ library_id: LIB });
     mockPrismaTenant.roomTypePricing.findMany.mockResolvedValue([]);
   });
@@ -56,7 +58,7 @@ describe('putPricing / getPricing', () => {
           message: expect.stringContaining(BOGUS),
         })
       );
-      expect(mockPrismaTenant.$transaction).not.toHaveBeenCalled();
+      expect((prisma as any).$transaction).not.toHaveBeenCalled();
     });
 
     it('saves pricing when room_type_id exists', async () => {
@@ -81,7 +83,7 @@ describe('putPricing / getPricing', () => {
 
       await putPricing(mockRequest as Request, mockResponse as Response);
 
-      expect(mockPrismaTenant.$transaction).toHaveBeenCalled();
+      expect((prisma as any).$transaction).toHaveBeenCalled();
       expect(mockPrismaTenant.roomTypePricing.upsert).toHaveBeenCalled();
       expect(jsonMock).toHaveBeenCalledWith(
         expect.objectContaining({ success: true, statusCode: 200 })
@@ -92,7 +94,7 @@ describe('putPricing / getPricing', () => {
       mockPrismaTenant.roomType.findMany.mockResolvedValue([{ room_type_id: RT }]);
       const fkErr: any = new Error('FK');
       fkErr.code = 'P2003';
-      mockPrismaTenant.$transaction.mockRejectedValue(fkErr);
+      (prisma as any).$transaction.mockRejectedValue(fkErr);
 
       await putPricing(mockRequest as Request, mockResponse as Response);
 

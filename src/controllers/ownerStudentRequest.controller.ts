@@ -318,7 +318,7 @@ export const approveStudentRequest = async (req: Request, res: Response) => {
               },
             },
           });
-        });
+        }, { timeout: 30_000, maxWait: 10_000 });
       } else if (!activeAssignment) {
         // Seat booking: hold the seat for the subsequent admission flow
         await redis.set(

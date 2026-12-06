@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { getTenantPrisma } from '../config/prisma';
+import { prisma, getTenantPrisma } from '../config/prisma';
 import { recordPaymentSchema } from '../validations/payment.validation';
 import { createInAppNotification } from '../services/inAppNotification.service';
 
@@ -16,7 +16,7 @@ export const recordPayment = async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Sum of allocations must equal total payment amount' });
     }
 
-    const result = await prismaTenant.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       // Create Payment
       const payment = await tx.payment.create({
         data: {
@@ -76,7 +76,7 @@ export const recordPayment = async (req: Request, res: Response) => {
       }
 
       return payment;
-    });
+    }, { timeout: 30_000, maxWait: 10_000 });
 
     // In-app notification (outside tx, fire-and-forget)
     await createInAppNotification({

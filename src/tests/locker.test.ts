@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { getTenantPrisma } from '../config/prisma';
+import { getTenantPrisma, prisma } from '../config/prisma';
 import { createLocker, assignLocker } from '../controllers/locker.controller';
 
 jest.mock('../config/prisma');
@@ -26,6 +26,7 @@ describe('Locker Controller', () => {
       $transaction: jest.fn().mockImplementation(cb => cb(txMock))
     };
     (getTenantPrisma as jest.Mock).mockReturnValue(mockPrismaTenant);
+    (prisma as any).$transaction.mockImplementation(async (cb: any) => cb(txMock));
   });
 
   describe('createLocker', () => {

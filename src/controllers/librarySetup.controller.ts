@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
-import { getTenantPrisma } from '../config/prisma';
+import { prisma as basePrisma, getTenantPrisma } from '../config/prisma';
 import {
   createLibrarySchema,
   updateLibrarySchema,
@@ -376,7 +376,7 @@ export const putPricing = async (req: Request, res: Response) => {
     }
 
     // replace-all upsert in one transaction
-    await prisma.$transaction(async (tx) => {
+    await basePrisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
 
       await tx.roomTypePricing.deleteMany({
@@ -412,7 +412,7 @@ export const putPricing = async (req: Request, res: Response) => {
           update: data,
         });
       }
-    });
+    }, { timeout: 30_000, maxWait: 10_000 });
 
     const rows = await prisma.roomTypePricing.findMany({
       where: { library_id: libraryId },
