@@ -12,3 +12,11 @@ export const assignLockerSchema = z.object({
 });
 
 export const releaseLockerSchema = z.object({});
+
+export const updateLockerStatusSchema = z.object({
+  status: z.enum(['available', 'maintenance'], {
+    message: 'status must be available or maintenance',
+  }),
+  reason: z.string().trim().max(120).optional(),
+  notes: z.string().trim().max(500).optional(),
+});

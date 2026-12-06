@@ -8,6 +8,7 @@ import {
   analyticsExportQuerySchema,
 } from '../validations/ownerAnalytics.validation';
 import { resolvePeriod, PeriodError, ResolvedPeriod } from '../utils/period';
+import { buildReportPdf } from '../utils/pdfTable';
 import {
   resolveBranches,
   buildAnalyticsOverview,
@@ -304,17 +305,85 @@ export const exportAnalytics = async (req: Request, res: Response) => {
   try {
     const q = analyticsExportQuerySchema.parse(req.query);
 
-    if (q.format === 'pdf') {
-      return fail(
-        res,
-        'PDF export is not supported yet. Use format=xlsx or format=json.',
-        400,
-        'UNSUPPORTED_FORMAT'
-      );
-    }
-
     const { prisma, rp, libraryIds } = await loadScope(req, q);
     const analytics = await buildAnalyticsOverview(prisma, rp, libraryIds);
+
+    if (q.format === 'pdf') {
+      const buffer = await buildReportPdf({
+        title: 'Owner Analytics',
+        metaLines: [
+          `Period: ${rp.period}`,
+          `From: ${rp.fromDate}  To: ${rp.toDate}`,
+          `Timezone: ${rp.timezone}  Currency: ${rp.currency}`,
+          `Generated at: ${rp.generatedAt}`,
+        ],
+        sections: [
+          {
+            title: 'Financial Overview',
+            columns: [{ label: 'Metric' }, { label: 'Current' }, { label: 'Previous' }, { label: 'Change %' }],
+            rows: [
+              ['Total revenue', analytics.financialOverview.totalRevenue, analytics.financialOverview.previousPeriod.totalRevenue, analytics.financialOverview.changes.revenuePercent],
+              ['Total expenses', analytics.financialOverview.totalExpenses, analytics.financialOverview.previousPeriod.totalExpenses, analytics.financialOverview.changes.expensesPercent],
+              ['Net profit', analytics.financialOverview.netProfit, analytics.financialOverview.previousPeriod.netProfit, analytics.financialOverview.changes.netProfitPercent],
+            ],
+          },
+          {
+            title: 'Revenue Series',
+            columns: [{ label: 'Date' }, { label: 'Amount' }],
+            rows: analytics.revenue.series.map((p: any) => [p.label, p.value]),
+          },
+          {
+            title: 'Seats',
+            columns: [{ label: 'Metric' }, { label: 'Value' }],
+            rows: [
+              ['Total seats', analytics.seats.totalSeats],
+              ['Occupied seats', analytics.seats.occupiedSeats],
+              ['Vacant seats', analytics.seats.vacantSeats],
+              ['Occupancy %', analytics.seats.occupancyPercent],
+              ...analytics.seats.floors.map((f: any) => [f.floorName, `${f.occupiedSeats}/${f.totalSeats} (${f.occupancyPercent}%)`]),
+            ],
+          },
+          {
+            title: 'Students',
+            columns: [{ label: 'Metric' }, { label: 'Value' }],
+            rows: [
+              ['Total students', analytics.students.totalStudents],
+              ['Active students', analytics.students.activeStudents],
+              ['New students', analytics.students.newStudents],
+              ['Renewals', analytics.students.renewals],
+              ['Leaving students', analytics.students.leavingStudents],
+            ],
+          },
+          {
+            title: 'Daily Visits',
+            columns: [{ label: 'Date' }, { label: 'Day' }, { label: 'Visits' }],
+            rows: analytics.dailyVisits.series.map((p: any) => [p.date, p.day, p.visits]),
+          },
+          {
+            title: 'Collections',
+            columns: [{ label: 'Metric' }, { label: 'Value' }],
+            rows: [
+              ['Total collected', analytics.collections.totalCollected],
+              ['Collection rate %', analytics.collections.collectionRatePercent],
+              ...analytics.collections.breakdown.map((b: any) => [b.label, b.amount]),
+            ],
+          },
+          {
+            title: 'Overdue',
+            columns: [{ label: 'Bucket' }, { label: 'Label' }, { label: 'Amount' }, { label: 'Students' }],
+            rows: [
+              ...analytics.overdue.byAge.map((b: any) => [b.bucket, b.label, b.amount, b.studentsCount]),
+              ['', 'Total overdue', analytics.overdue.totalAmount, analytics.overdue.studentsCount],
+            ],
+          },
+        ],
+      });
+      const filename = `Owner_Analytics_${rp.fromDate}_${rp.toDate}.pdf`;
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).send(buffer);
+    }
 
     if (q.format === 'json') {
       return ok(res, {

@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { getTenantPrisma } from '../config/prisma';
-import { createLockerSchema, assignLockerSchema } from '../validations/locker.validation';
+import { createLockerSchema, assignLockerSchema, updateLockerStatusSchema } from '../validations/locker.validation';
+import { ok, fail } from '../utils/response';
 
 export const getLockers = async (req: Request, res: Response) => {
   try {
@@ -90,5 +91,77 @@ export const releaseLocker = async (req: Request, res: Response) => {
     res.json({ message: 'Locker released successfully', data: result });
   } catch (error: any) {
     res.status(400).json({ error: error.message || 'Failed to release locker' });
+  }
+};
+
+// PATCH /lockers/:id/status — mark for / remove maintenance (doc section 11)
+export const updateLockerStatus = async (req: Request, res: Response) => {
+  try {
+    const parsed = updateLockerStatusSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return fail(res, parsed.error.issues[0].message, 400, 'VALIDATION_FAILED');
+    }
+    const tenantId = req.tenantId!;
+    const actorId = (req.user?.sub as string) ?? 'unknown';
+    const role = String(req.user?.role ?? 'owner').toLowerCase();
+    const lockerId = req.params.id as string;
+    const prisma = getTenantPrisma(tenantId);
+    const data = parsed.data;
+
+    const locker = await prisma.locker.findFirst({
+      where: { locker_id: lockerId, tenant_id: tenantId },
+      include: { assignments: { where: { status: 'ACTIVE' }, select: { assignment_id: true } } },
+    });
+    if (!locker) return fail(res, 'Locker not found', 404, 'LOCKER_NOT_FOUND');
+
+    if (locker.assignments.length > 0 || locker.status === 'ASSIGNED') {
+      return fail(res, 'Locker is assigned; release it before changing status', 409, 'LOCKER_OCCUPIED');
+    }
+    if (locker.status === 'INACTIVE') {
+      return fail(res, 'Locker is inactive and cannot change status', 409, 'LOCKER_STATUS_INVALID');
+    }
+
+    const target = data.status === 'maintenance' ? 'MAINTENANCE' : 'AVAILABLE';
+    let updatedAt = locker.updatedAt;
+    if (locker.status !== target) {
+      const updated = await prisma.locker.update({
+        where: { locker_id: lockerId },
+        data: { status: target },
+      });
+      updatedAt = updated.updatedAt;
+    }
+
+    await prisma.activityLog.create({
+      data: {
+        tenant_id: tenantId,
+        actor_id: actorId,
+        role,
+        action: 'locker_status',
+        metadata: {
+          lockerId,
+          oldStatus: locker.status,
+          newStatus: target,
+          reason: data.reason ?? null,
+          notes: data.notes ?? null,
+        },
+      },
+    });
+
+    return ok(
+      res,
+      {
+        locker: {
+          id: locker.locker_id,
+          lockerNumber: locker.locker_number,
+          status: data.status,
+          condition: target === 'MAINTENANCE' ? 'needs_repair' : null,
+          updatedAt: updatedAt.toISOString(),
+        },
+      },
+      'Locker status updated successfully.'
+    );
+  } catch (error) {
+    console.error('[locker] updateLockerStatus', error);
+    return fail(res, 'Failed to update locker status', 500);
   }
 };

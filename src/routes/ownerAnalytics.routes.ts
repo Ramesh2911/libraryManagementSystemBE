@@ -15,6 +15,7 @@ router.use(requireRole(['OWNER', 'COORDINATOR']));
 router.use(requireModule('analytics'));
 
 // Analytics
+router.get('/analytics', getAnalyticsOverview); // doc path alias for /analytics/overview
 router.get('/analytics/overview', getAnalyticsOverview);
 router.get('/analytics/export', exportAnalytics);
 

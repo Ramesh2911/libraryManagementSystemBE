@@ -8,6 +8,7 @@ import {
   consumeVerification,
 } from '../services/studentVerification.service';
 import { mapStudentToDoc } from './ownerStudent.controller';
+import { buildReportPdf } from '../utils/pdfTable';
 import {
   studentListQuerySchema,
   searchSuggestionsQuerySchema,
@@ -480,9 +481,6 @@ export const exportStudents = async (req: Request, res: Response) => {
       return fail(res, parsed.error.issues[0]?.message ?? 'Invalid filter', 400, 'INVALID_FILTER');
     }
     const q: ExportQuery = parsed.data;
-    if (q.format === 'pdf') {
-      return fail(res, 'PDF export is not supported yet', 400, 'UNSUPPORTED_FORMAT');
-    }
 
     const tenantId = req.tenantId as string;
     const actorId = (req.user?.sub as string) ?? 'unknown';
@@ -566,6 +564,26 @@ export const exportStudents = async (req: Request, res: Response) => {
       const buffer = Buffer.from(lines.join('\r\n'), 'utf8');
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="students-${stamp}.csv"`);
+      return res.status(200).send(buffer);
+    }
+
+    if (q.format === 'pdf') {
+      const buffer = await buildReportPdf({
+        title: 'Students Export',
+        metaLines: [
+          `Generated: ${now.toISOString()}`,
+          `Rows: ${filtered.length}`,
+          `Filters: status=${q.studentStatus} payment=${q.paymentStatus} search=${q.search ?? '-'}`,
+        ],
+        sections: [
+          {
+            columns: header.map((h) => ({ label: h })),
+            rows: filtered.map((row) => values(row)),
+          },
+        ],
+      });
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="students-${stamp}.pdf"`);
       return res.status(200).send(buffer);
     }
 
