@@ -1288,7 +1288,7 @@ paths:
       tags: [Lockers]
       summary: "Toggle AVAILABLE -> MAINTENANCE (ASSIGNED excluded)"
       description: "Planned (owner_coordinator_locker_management_api.md)."
-      x-status: planned
+      x-status: implemented
       parameters:
         - name: id
           in: path
@@ -2327,7 +2327,7 @@ paths:
     post:
       tags: [Student Self]
       summary: "Student registers profile after OTP login"
-      x-status: planned
+      x-status: implemented
       security: []
       requestBody:
         required: true
@@ -2349,14 +2349,14 @@ paths:
     get:
       tags: [Student Self]
       summary: "Get own profile"
-      x-status: planned
+      x-status: implemented
       responses:
         '200': { $ref: '#/components/responses/Envelope200' }
         '404': { $ref: '#/components/responses/Error404' }
     put:
       tags: [Student Self]
       summary: "Update own profile"
-      x-status: planned
+      x-status: implemented
       requestBody:
         required: true
         content:
@@ -2373,7 +2373,7 @@ paths:
     patch:
       tags: [Student Self]
       summary: "Update notification / locale preferences"
-      x-status: planned
+      x-status: implemented
       requestBody:
         required: true
         content:
@@ -2393,7 +2393,7 @@ paths:
       tags: [Owner Students]
       summary: "List students + hub-wide summary counters"
       description: "Dual filters: studentStatus - paymentStatus - search - seat/locker flags."
-      x-status: planned
+      x-status: implemented
       parameters:
         - name: search
           in: query
@@ -2541,7 +2541,7 @@ paths:
     get:
       tags: [Owner Students]
       summary: "Export student list"
-      x-status: planned
+      x-status: implemented
       parameters:
         - name: format
           in: query
@@ -2562,14 +2562,14 @@ paths:
     get:
       tags: [Owner Students]
       summary: "Student profile overview"
-      x-status: planned
+      x-status: implemented
       responses:
         '200': { $ref: '#/components/responses/Envelope200' }
         '404': { $ref: '#/components/responses/Error404' }
     patch:
       tags: [Owner Students]
       summary: "Edit student basics"
-      x-status: planned
+      x-status: implemented
       responses:
         '200': { $ref: '#/components/responses/Envelope200' }
   /api/v1/owner/students/{id}/payments:
@@ -2581,7 +2581,7 @@ paths:
     get:
       tags: [Owner Students]
       summary: "Payments tab"
-      x-status: planned
+      x-status: implemented
       responses:
         '200': { $ref: '#/components/responses/Envelope200' }
     post:
@@ -2607,7 +2607,7 @@ paths:
     get:
       tags: [Owner Students]
       summary: "Activity history tab"
-      x-status: planned
+      x-status: implemented
       parameters:
         - name: id
           in: path
@@ -2615,11 +2615,36 @@ paths:
           schema: { type: string }
       responses:
         '200': { $ref: '#/components/responses/Envelope200' }
+  /api/v1/owner/students/{id}/seat-transfers:
+    post:
+      tags: [Owner Students]
+      summary: "Transfer student seat"
+      x-status: implemented
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [targetSeatId]
+              properties:
+                targetSeatId: { type: string }
+                effectiveAt: { type: string }
+                reason: { type: string }
+                notes: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Envelope200' }
+        '409': { $ref: '#/components/responses/Error409' }
   /api/v1/owner/students/{id}/lifecycle:
     patch:
       tags: [Owner Students]
       summary: "Lifecycle transition (active -> closed)"
-      x-status: planned
+      x-status: implemented
       parameters:
         - name: id
           in: path
@@ -2790,14 +2815,14 @@ paths:
       tags: [Owner Students]
       summary: "Student form configuration (dropdowns/rules)"
       description: "From owner_student_management_api.md - fee plans, room types, required fields for Add Student form."
-      x-status: planned
+      x-status: implemented
       responses:
         '200': { $ref: '#/components/responses/Envelope200' }
   /api/v1/owner/students/search-suggestions:
     get:
       tags: [Owner Students]
       summary: "Type-ahead student search suggestions"
-      x-status: planned
+      x-status: implemented
       parameters:
         - name: q
           in: query
@@ -2852,14 +2877,14 @@ paths:
     get:
       tags: [Owner Students, Admissions]
       summary: "Admission form configuration (fee plans, deposit rules)"
-      x-status: planned
+      x-status: implemented
       responses:
         '200': { $ref: '#/components/responses/Envelope200' }
   /api/v1/owner/admissions/rooms:
     get:
       tags: [Owner Students, Admissions]
       summary: "Rooms for admission picker"
-      x-status: planned
+      x-status: implemented
       parameters:
         - name: floorId
           in: query
@@ -2870,7 +2895,7 @@ paths:
     get:
       tags: [Owner Students, Admissions]
       summary: "Vacant seats for admission picker"
-      x-status: planned
+      x-status: implemented
       parameters:
         - name: roomId
           in: query
@@ -2884,7 +2909,7 @@ paths:
     post:
       tags: [Owner Students, Admissions]
       summary: "Fee quote before creating admission"
-      x-status: planned
+      x-status: implemented
       requestBody:
         required: true
         content:
@@ -2902,7 +2927,7 @@ paths:
     post:
       tags: [Owner Students, Admissions]
       summary: "Create admission (atomic seat allocate + fee obligation)"
-      x-status: planned
+      x-status: implemented
       requestBody:
         required: true
         content:
@@ -2924,7 +2949,7 @@ paths:
     get:
       tags: [Owner Students, Admissions]
       summary: "Admission detail"
-      x-status: planned
+      x-status: implemented
       parameters:
         - name: id
           in: path
@@ -2937,7 +2962,7 @@ paths:
     post:
       tags: [Owner Students, Admissions]
       summary: "Record payment against admission"
-      x-status: planned
+      x-status: implemented
       parameters:
         - name: id
           in: path
@@ -2951,7 +2976,7 @@ paths:
     get:
       tags: [Owner Students, Payments]
       summary: "Payment detail"
-      x-status: planned
+      x-status: implemented
       parameters:
         - name: id
           in: path
@@ -2963,7 +2988,7 @@ paths:
     post:
       tags: [Owner Students, Payments]
       summary: "Confirm pending payment"
-      x-status: planned
+      x-status: implemented
       parameters:
         - name: id
           in: path
@@ -2976,7 +3001,7 @@ paths:
     post:
       tags: [Owner Students, Payments]
       summary: "Mark payment failed / reversed"
-      x-status: planned
+      x-status: implemented
       parameters:
         - name: id
           in: path
@@ -2988,7 +3013,7 @@ paths:
     get:
       tags: [Owner Students, Payments]
       summary: "Payment receipt"
-      x-status: planned
+      x-status: implemented
       parameters:
         - name: id
           in: path
@@ -3002,7 +3027,7 @@ paths:
     get:
       tags: [Owner Students]
       summary: "List student requests (seat change, pause, etc.)"
-      x-status: planned
+      x-status: implemented
       parameters:
         - name: status
           in: query
@@ -3019,7 +3044,7 @@ paths:
     get:
       tags: [Owner Students]
       summary: "Request detail"
-      x-status: planned
+      x-status: implemented
       parameters:
         - name: id
           in: path
@@ -3032,7 +3057,7 @@ paths:
     post:
       tags: [Owner Students]
       summary: "Approve request"
-      x-status: planned
+      x-status: implemented
       parameters:
         - name: id
           in: path
@@ -3051,7 +3076,7 @@ paths:
     post:
       tags: [Owner Students]
       summary: "Reject request"
-      x-status: planned
+      x-status: implemented
       parameters:
         - name: id
           in: path
@@ -3070,7 +3095,7 @@ paths:
     post:
       tags: [Owner Students]
       summary: "Mark approved request resolved"
-      x-status: planned
+      x-status: implemented
       parameters:
         - name: id
           in: path
@@ -3082,7 +3107,7 @@ paths:
     get:
       tags: [Owner Students]
       summary: "Request status history"
-      x-status: planned
+      x-status: implemented
       parameters:
         - name: id
           in: path
@@ -3096,14 +3121,14 @@ paths:
     get:
       tags: [Owner Dashboard]
       summary: "List hubs for switcher"
-      x-status: planned
+      x-status: implemented
       responses:
         '200': { $ref: '#/components/responses/Envelope200' }
   /api/v1/owner/hubs/switch:
     put:
       tags: [Owner Dashboard]
       summary: "Switch active hub context"
-      x-status: planned
+      x-status: implemented
       requestBody:
         required: true
         content:
@@ -3120,7 +3145,7 @@ paths:
     get:
       tags: [Owner Dashboard]
       summary: "Floors for hub (dashboard filter)"
-      x-status: planned
+      x-status: implemented
       parameters:
         - name: hubId
           in: path
@@ -3132,7 +3157,7 @@ paths:
     get:
       tags: [Owner Dashboard]
       summary: "Zones for hub (dashboard filter)"
-      x-status: planned
+      x-status: implemented
       parameters:
         - name: hubId
           in: path
@@ -3144,7 +3169,7 @@ paths:
     get:
       tags: [Owner Dashboard]
       summary: "Main dashboard (KPIs + seat stats + recent activity)"
-      x-status: planned
+      x-status: implemented
       parameters:
         - name: hubId
           in: query
@@ -3164,7 +3189,7 @@ paths:
     get:
       tags: [Owner Dashboard]
       summary: "Seat metrics (vacant/occupied/reserved/half_day by floor)"
-      x-status: planned
+      x-status: implemented
       parameters:
         - name: hubId
           in: query
@@ -3438,7 +3463,7 @@ paths:
     get:
       tags: [Owner Dashboard]
       summary: "Contextual quick actions"
-      x-status: planned
+      x-status: implemented
       responses:
         '200': { $ref: '#/components/responses/Envelope200' }
   /api/v1/owner/notifications/unread-count:
@@ -3463,6 +3488,21 @@ paths:
         '404': { $ref: '#/components/responses/Error404' }
 
   # ===================== OWNER ANALYTICS (implemented - SmartLibrary_Owner_Analytics_and_All_Reading_Rooms_API_Contract.md) =====================
+  /api/v1/owner/analytics:
+    get:
+      tags: [Owner Analytics]
+      summary: "Analytics overview (doc path alias of /owner/analytics/overview)"
+      x-status: implemented
+      parameters:
+        - name: period
+          in: query
+          schema: { type: string }
+        - name: branchIds
+          in: query
+          schema: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Envelope200' }
+        '401': { $ref: '#/components/responses/Error401' }
   /api/v1/owner/analytics/overview:
     get:
       tags: [Owner Analytics]
@@ -3920,7 +3960,7 @@ paths:
       tags: [Coordinators]
       summary: "Provision coordinator (owner setup flow, envelope contract)"
       description: "Planned alias of existing `POST /api/coordinators` under owner namespace."
-      x-status: planned
+      x-status: implemented
       requestBody:
         required: true
         content:
