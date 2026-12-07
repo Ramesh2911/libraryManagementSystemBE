@@ -1,26 +1,54 @@
 import { z } from 'zod';
 import { uuidField } from './common';
 
-export const createAdmissionSchema = z.object({
-  student_id: uuidField("Invalid student ID"),
-  library_id: uuidField("Invalid library ID"),
-  room_id: uuidField("Invalid room ID").optional(),
-  plan_id: uuidField("Invalid plan ID").optional(),
-  
-  // Seat Assignments (optional)
-  seat_assignments: z.array(z.object({
-    seat_id: uuidField("Invalid seat ID"),
-    slot_id: uuidField("Invalid slot ID").optional()
-  })).optional(),
+const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date format. Use YYYY-MM-DD');
 
-  // Fee Obligation
-  fee_type: z.enum(["MONTHLY", "DAILY", "WEEKLY", "YEARLY", "ONE_TIME"]),
-  amount_total: z.number().positive("Fee amount must be positive"),
-  discount: z.number().min(0).default(0),
-  due_date: z.string().datetime({ message: "Invalid date format. Use ISO8601" }),
-  billing_cycle: z.string().min(1, "Billing cycle is required (e.g. M1, OCT-2026)")
+// API 7 — POST /admissions (New Admission flow, doc contract)
+export const createAdmissionSchema = z.object({
+  studentId: uuidField('Invalid student ID'),
+  libraryId: uuidField('Invalid library ID'),
+  floorId: uuidField('Invalid floor ID'),
+  roomId: uuidField('Invalid room ID'),
+  seatId: uuidField('Invalid seat ID'),
+  membershipPlanId: uuidField('Invalid membership plan ID'),
+  timeSlot: z.enum(['FULL_DAY', 'HALF_DAY']),
+  session: z.enum(['MORNING', 'EVENING']).optional(),
+  startDate: dateOnly,
+});
+
+// API 8 — POST /admissions/:id/payments
+export const submitAdmissionPaymentSchema = z
+  .object({
+    paymentMethod: z.enum(['CASH', 'ONLINE']),
+    amountReceived: z.number().positive().optional(), // CASH
+    amount: z.number().positive().optional(), // ONLINE (not implemented yet)
+    currency: z.string().optional(),
+    returnUrl: z.string().optional(),
+    idempotencyKey: z.string().min(1).optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.paymentMethod === 'CASH' && (val.amountReceived === undefined || val.amountReceived <= 0)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['amountReceived'],
+        message: 'amountReceived is required for CASH payment',
+      });
+    }
+  });
+
+// API 4/5 — seat chart / seat details query
+export const seatAvailabilityQuerySchema = z.object({
+  startDate: dateOnly,
+  endDate: dateOnly,
+});
+
+// API 6 — membership plans query
+export const membershipPlansQuerySchema = z.object({
+  roomTypeId: uuidField('Invalid room type ID'),
+  shiftType: z.enum(['FULL_DAY', 'HALF_DAY']),
+  status: z.string().optional(),
 });
 
 export const cancelAdmissionSchema = z.object({
-  cancellation_reason: z.string().optional()
+  cancellation_reason: z.string().optional(),
 });

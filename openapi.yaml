@@ -1522,11 +1522,144 @@ paths:
         '200': { $ref: '#/components/responses/Envelope200' }
         '403': { $ref: '#/components/responses/Error403' }
 
-  # ===================== ADMISSIONS =====================
+  # ===================== NEW ADMISSION FLOW (doc: SmartLibrary New Admission API) =====================
+  /api/v1/libraries/{libraryId}/floors:
+    get:
+      tags: [Admissions]
+      summary: "Get floors for admission (API 1)"
+      x-status: implemented
+      parameters:
+        - name: libraryId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Envelope200' }
+        '404': { $ref: '#/components/responses/Error404' }
+  /api/v1/libraries/{libraryId}/floors/{floorId}/room-types:
+    get:
+      tags: [Admissions]
+      summary: "Get room types present on a floor (API 2)"
+      x-status: implemented
+      parameters:
+        - name: libraryId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: floorId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Envelope200' }
+        '404': { $ref: '#/components/responses/Error404' }
+  /api/v1/libraries/{libraryId}/floors/{floorId}/rooms:
+    get:
+      tags: [Admissions]
+      summary: "Get rooms by floor and room type (API 3)"
+      x-status: implemented
+      parameters:
+        - name: libraryId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: floorId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: roomTypeId
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Envelope200' }
+        '400': { $ref: '#/components/responses/Error400' }
+        '404': { $ref: '#/components/responses/Error404' }
+  /api/v1/libraries/{libraryId}/rooms/{roomId}/seat-chart:
+    get:
+      tags: [Admissions]
+      summary: "Complete seat chart with date/session availability (API 4)"
+      description: "Returns every seat with AVAILABLE / PARTIALLY_OCCUPIED / OCCUPIED / PENDING state for the requested date range. Half Day seats expose morning and evening sessions separately."
+      x-status: implemented
+      parameters:
+        - name: libraryId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: roomId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: startDate
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: endDate
+          in: query
+          required: true
+          schema: { type: string, format: date }
+      responses:
+        '200': { $ref: '#/components/responses/Envelope200' }
+        '400': { $ref: '#/components/responses/Error400' }
+        '404': { $ref: '#/components/responses/Error404' }
+  /api/v1/libraries/{libraryId}/seats/{seatId}/details:
+    get:
+      tags: [Admissions]
+      summary: "Selected seat details with bookings and free sessions (API 5)"
+      x-status: implemented
+      parameters:
+        - name: libraryId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: seatId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: startDate
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: endDate
+          in: query
+          required: true
+          schema: { type: string, format: date }
+      responses:
+        '200': { $ref: '#/components/responses/Envelope200' }
+        '400': { $ref: '#/components/responses/Error400' }
+        '404': { $ref: '#/components/responses/Error404' }
+  /api/v1/libraries/{libraryId}/membership-plans:
+    get:
+      tags: [Admissions]
+      summary: "Active membership plans by room type and time slot (API 6)"
+      description: "Full Day returns Full Day plans, Half Day returns Half Day plans. Single Day plans are never returned. durationDays falls back to billing_period when not configured; first installment defaults to the full plan amount."
+      x-status: implemented
+      parameters:
+        - name: libraryId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: roomTypeId
+          in: query
+          required: true
+          schema: { type: string }
+        - name: shiftType
+          in: query
+          required: true
+          schema: { type: string, enum: [FULL_DAY, HALF_DAY] }
+        - name: status
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Envelope200' }
+        '400': { $ref: '#/components/responses/Error400' }
+        '404': { $ref: '#/components/responses/Error404' }
   /api/v1/admissions:
     post:
       tags: [Admissions]
-      summary: "Create admission (seat + fee obligation)"
+      summary: "Create admission hold and return payment summary (API 7)"
+      description: "Validates the existing student, seat hierarchy, plan match and live seat availability; creates a PENDING_PAYMENT admission with a seat hold (Redis, 30 min) and returns the server-calculated payment summary. endDate = startDate + durationDays - 1 (inclusive)."
       x-status: implemented
       requestBody:
         required: true
@@ -1534,15 +1667,201 @@ paths:
           application/json:
             schema:
               type: object
-              required: [studentId, seatId, feePlanId]
+              required: [studentId, libraryId, floorId, roomId, seatId, membershipPlanId, timeSlot, startDate]
               properties:
                 studentId: { type: string }
+                libraryId: { type: string }
+                floorId: { type: string }
+                roomId: { type: string }
                 seatId: { type: string }
-                feePlanId: { type: string }
+                membershipPlanId: { type: string }
+                timeSlot: { type: string, enum: [FULL_DAY, HALF_DAY] }
+                session: { type: string, enum: [MORNING, EVENING], description: Required when timeSlot is HALF_DAY }
                 startDate: { type: string, format: date }
       responses:
-        '201': { $ref: '#/components/responses/Envelope200' }
+        '201':
+          description: Admission created, awaiting payment
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          admissionId: { type: string }
+                          admissionStatus: { type: string, example: PENDING_PAYMENT }
+                          seatHold:
+                            type: object
+                            properties:
+                              holdId: { type: string }
+                              expiresAt: { type: string, format: date-time }
+                          student:
+                            type: object
+                            properties:
+                              studentId: { type: string }
+                              studentName: { type: string }
+                          allocation:
+                            type: object
+                            properties:
+                              libraryId: { type: string }
+                              floorId: { type: string }
+                              floorName: { type: string }
+                              roomId: { type: string }
+                              roomName: { type: string }
+                              roomType: { type: string, nullable: true }
+                              seatId: { type: string }
+                              seatNumber: { type: string }
+                              timeSlot: { type: string, enum: [FULL_DAY, HALF_DAY] }
+                              session: { type: string, enum: [MORNING, EVENING], nullable: true }
+                              startDate: { type: string, format: date }
+                              endDate: { type: string, format: date }
+                          membership:
+                            type: object
+                            properties:
+                              membershipPlanId: { type: string }
+                              planName: { type: string }
+                              durationDays: { type: integer }
+                              totalMembershipPrice: { type: number }
+                              previouslyPaidMembershipFee: { type: number }
+                              availableAdvanceCredit: { type: number }
+                              remainingMembershipFee: { type: number }
+                          paymentSummary:
+                            type: object
+                            properties:
+                              currency: { type: string, example: INR }
+                              totalMembershipPrice: { type: number }
+                              firstInstallment: { type: number }
+                              securityDeposit: { type: number }
+                              isDepositRefundable: { type: boolean }
+                              advanceAmount: { type: number }
+                              totalPayableNow: { type: number }
+                              remainingMembershipBalance: { type: number }
+        '400': { $ref: '#/components/responses/Error400' }
+        '404': { $ref: '#/components/responses/Error404' }
+        '409':
+          description: SEAT_NOT_AVAILABLE - seat/session taken between chart load and submission
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      code: { type: string, example: SEAT_NOT_AVAILABLE }
+        '422': { $ref: '#/components/responses/Error422' }
+  /api/v1/admissions/{id}/payments:
+    post:
+      tags: [Admissions]
+      summary: "Submit cash payment for a pending admission (API 8)"
+      description: "CASH records a SUCCESS payment with a backend receipt number (SL-YYYY-NNNNNN); full payment activates the admission and promotes the seat hold to ACTIVE. Partial payment returns PARTIAL with remainingAmount. ONLINE is not available yet. Idempotency: same idempotencyKey returns the same payment."
+      x-status: implemented
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [paymentMethod]
+              properties:
+                paymentMethod: { type: string, enum: [CASH, ONLINE] }
+                amountReceived: { type: number, description: Required for CASH }
+                amount: { type: number, description: For ONLINE (not implemented yet) }
+                currency: { type: string, default: INR }
+                returnUrl: { type: string }
+                idempotencyKey: { type: string }
+      responses:
+        '201':
+          description: Payment recorded
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          paymentId: { type: string }
+                          admissionId: { type: string }
+                          paymentMethod: { type: string, example: CASH }
+                          amountReceived: { type: number }
+                          paymentStatus: { type: string, enum: [PAID, PARTIAL] }
+                          admissionStatus: { type: string, enum: [ACTIVE, PENDING_PAYMENT] }
+                          receiptNumber: { type: string, example: 'SL-2026-000801' }
+                          remainingAmount: { type: number }
+                          paidAt: { type: string, format: date-time }
+        '200':
+          description: Idempotent replay of the same payment
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { type: object }
+        '400': { $ref: '#/components/responses/Error400' }
+        '404': { $ref: '#/components/responses/Error404' }
         '409': { $ref: '#/components/responses/Error409' }
+        '422': { $ref: '#/components/responses/Error422' }
+  /api/v1/admissions/{id}:
+    get:
+      tags: [Admissions]
+      summary: "Authoritative admission and payment result (API 9)"
+      x-status: implemented
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Admission detail
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          admissionId: { type: string }
+                          admissionStatus: { type: string, enum: [PENDING_PAYMENT, ACTIVE, CANCELLED, EXPIRED] }
+                          studentId: { type: string }
+                          studentName: { type: string }
+                          libraryName: { type: string, nullable: true }
+                          floorName: { type: string, nullable: true }
+                          roomName: { type: string, nullable: true }
+                          roomType: { type: string, nullable: true }
+                          seatNumber: { type: string, nullable: true }
+                          timeSlot: { type: string, enum: [FULL_DAY, HALF_DAY] }
+                          session: { type: string, enum: [MORNING, EVENING], nullable: true }
+                          membershipPlanName: { type: string, nullable: true }
+                          startDate: { type: string, format: date }
+                          endDate: { type: string, format: date }
+                          payment:
+                            type: object
+                            nullable: true
+                            properties:
+                              paymentId: { type: string }
+                              paymentMethod: { type: string, enum: [CASH, ONLINE] }
+                              paymentStatus: { type: string, enum: [PAID, PARTIAL, INITIATED, PENDING, FAILED, CANCELLED, REFUNDED] }
+                              amountReceived: { type: number }
+                              remainingAmount: { type: number }
+                              receiptNumber: { type: string, nullable: true }
+                              paidAt: { type: string, format: date-time }
+        '404': { $ref: '#/components/responses/Error404' }
   /api/v1/admissions/{id}/cancel:
     post:
       tags: [Admissions]
@@ -4585,7 +4904,12 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Envelope' }
     Error409:
-      description: "Conflict (duplicate)"
+      description: "Conflict (duplicate / seat not available)"
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Envelope' }
+    Error422:
+      description: "Business rule validation failed"
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Envelope' }

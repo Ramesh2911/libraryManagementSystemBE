@@ -186,6 +186,7 @@ model RoomType {
   owner        Owner              @relation(fields: [tenant_id], references: [tenant_id])
   readingRooms ReadingRoom[]
   pricings     RoomTypePricing[]
+  feePlans     FeePlan[]
 
   @@map("room_types")
 }
@@ -239,6 +240,7 @@ model TimeSlot {
   tenant_id  String
   library_id String
   name       String // e.g., "Morning Shift", "Full Day"
+  code       String? // FULL_DAY, MORNING, EVENING (admission flow sessions)
   start_time String // "08:00"
   end_time   String // "14:00"
   status     String   @default("active")
@@ -316,21 +318,29 @@ model StudentRequest {
 }
 
 model FeePlan {
-  plan_id        String    @id @default(uuid())
-  tenant_id      String
-  library_id     String
-  name           String
-  billing_period String // MONTHLY, QUARTERLY, HALF_YEARLY, YEARLY, CUSTOM
-  amount         Float
-  admission_fee  Float     @default(0)
-  status         String    @default("active")
-  effective_from DateTime?
-  effective_to   DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  plan_id         String    @id @default(uuid())
+  tenant_id       String
+  library_id      String
+  name            String
+  billing_period  String // MONTHLY, QUARTERLY, HALF_YEARLY, YEARLY, CUSTOM
+  amount          Float
+  admission_fee   Float     @default(0)
+  room_type_id    String? // null = applies to all room types
+  shift_type      String? // FULL_DAY, HALF_DAY (null = all)
+  duration_days   Int? // null = derived from billing_period
+  security_deposit Float?
+  deposit_refundable Boolean @default(true)
+  advance_amount  Float?
+  first_installment Float? // null = full amount
+  status          String    @default("active")
+  effective_from  DateTime?
+  effective_to    DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   owner      Owner       @relation(fields: [tenant_id], references: [tenant_id])
   library    Library     @relation(fields: [library_id], references: [library_id])
+  roomType   RoomType?   @relation(fields: [room_type_id], references: [room_type_id])
   admissions Admission[]
 
   @@map("fee_plans")
@@ -407,21 +417,22 @@ model FeeObligation {
 }
 
 model Payment {
-  payment_id          String   @id @default(uuid())
+  payment_id          String    @id @default(uuid())
   tenant_id           String
   student_id          String
   admission_id        String?
   amount              Float
-  currency            String   @default("INR")
+  currency            String    @default("INR")
   method              String // CASH, UPI, ONLINE_GATEWAY, BANK_TRANSFER
   provider            String? // e.g., CASHFREE
   provider_payment_id String?
-  status              String   @default("PENDING") // INITIATED, PENDING, SUCCESS, FAILED, CANCELLED, REFUNDED
-  idempotency_key     String?  @unique
+  status              String    @default("PENDING") // INITIATED, PENDING, SUCCESS, FAILED, CANCELLED, REFUNDED
+  idempotency_key     String?   @unique
+  receipt_number      String?   @unique
   receipt_url         String?
   created_by          String?
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   owner       Owner               @relation(fields: [tenant_id], references: [tenant_id])
   student     Student             @relation(fields: [student_id], references: [student_id])
