@@ -12,6 +12,10 @@ dotenv.config();
 const app = express();
 const port = process.env.PORT || 3000;
 
+// Render proxies all traffic (1 hop) — trust it so express-rate-limit
+// sees the real client IP and does not throw ERR_ERL_UNEXPECTED_X_FORWARDED_FOR
+app.set('trust proxy', 1);
+
 // Global Middleware
 app.use(helmet());
 app.use(cors());
