@@ -1,8 +1,14 @@
 node_modules/
 dist/
+coverage/
+*.tsbuildinfo
 *.log
 .env
+.env.*
+!.env.example
 uploads/
 
 backup_local_data.sql
-config.bat
+*.zip
+web/
+.prisma-backup/
