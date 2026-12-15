@@ -29,8 +29,23 @@ jobs:
       - name: Build web
         working-directory: admin_web/admin_web
         run: |
-          flutter pub get
-          flutter build web --release
+          set -o pipefail
+          flutter pub get 2>&1 | tee /tmp/flutter-build.log
+          flutter build web --release 2>&1 | tee -a /tmp/flutter-build.log
+
+      - name: Expose build log on failure
+        if: failure()
+        run: |
+          URL=$(curl -s -X POST --data-urlencode "content@/tmp/flutter-build.log" https://dpaste.org/api/ || true)
+          echo "::error::Flutter build failed. Full log: ${URL:-see-artifact}"
+          tail -n 100 /tmp/flutter-build.log || true
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-build-log
+          path: /tmp/flutter-build.log
 
       - name: Package build
         run: tar -czf admin-web.tgz -C admin_web/admin_web/build/web .
