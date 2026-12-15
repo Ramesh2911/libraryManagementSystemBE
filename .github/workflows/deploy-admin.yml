@@ -1,0 +1,90 @@
+name: Build & Deploy Admin Panel
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'admin_web/**'
+      - '.github/workflows/deploy-admin.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-admin
+  cancel-in-progress: false
+
+jobs:
+  build-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build web
+        working-directory: admin_web/admin_web
+        run: |
+          flutter pub get
+          flutter build web --release
+
+      - name: Package build
+        run: tar -czf admin-web.tgz -C admin_web/admin_web/build/web .
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-web-build
+          path: admin-web.tgz
+          retention-days: 7
+
+      - name: Upload to server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          password: ${{ secrets.SSH_PASSWORD }}
+          source: admin-web.tgz
+          target: /tmp
+          overwrite: true
+
+      - name: Deploy and verify
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          password: ${{ secrets.SSH_PASSWORD }}
+          script: |
+            set -euo pipefail
+            CONF=$(nginx -T 2>/dev/null | awk '/admin\.libwork\.in/{f=1} f && $1=="root"{print $2; exit}' | tr -d ';')
+            if [ -z "$CONF" ]; then
+              CONF=$(grep -rl 'admin\.libwork\.in' /etc/nginx/sites-enabled/ /etc/nginx/conf.d/ 2>/dev/null | head -n1 || true)
+              if [ -n "$CONF" ]; then
+                CONF=$(grep -oE 'root[[:space:]]+[^;]+' "$CONF" | head -n1 | awk '{print $2}')
+              fi
+            fi
+            if [ -z "$CONF" ] || [ ! -d "$CONF" ]; then
+              echo "NGINX_ROOT_NOT_FOUND"
+              exit 1
+            fi
+            ROOT="$CONF"
+            echo "Deploying to: $ROOT"
+            STAMP=$(date +%Y%m%d%H%M%S)
+            rm -rf "$ROOT.bak"
+            cp -a "$ROOT" "$ROOT.bak"
+            NEW="$ROOT.new.$STAMP"
+            mkdir -p "$NEW"
+            tar -xzf /tmp/admin-web.tgz -C "$NEW"
+            rm -f /tmp/admin-web.tgz
+            rsync -a --delete "$NEW/" "$ROOT/"
+            rm -rf "$NEW"
+            if curl -s --max-time 20 https://admin.libwork.in/main.dart.js | grep -q 'Run your entire library business'; then
+              echo "DEPLOY_VERIFY_OK"
+            else
+              echo "DEPLOY_VERIFY_FAILED"
+              exit 1
+            fi
