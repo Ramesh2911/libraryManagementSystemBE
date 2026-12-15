@@ -3,12 +3,11 @@ dist/
 coverage/
 *.tsbuildinfo
 *.log
-.env
-.env.*
 !.env.example
 uploads/
 
 backup_local_data.sql
 *.zip
-web/
+/web/
 .prisma-backup/
+config.bat
