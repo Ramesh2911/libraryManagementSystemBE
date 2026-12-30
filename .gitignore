@@ -11,3 +11,4 @@ backup_local_data.sql
 /web/
 .prisma-backup/
 
+config.bat
